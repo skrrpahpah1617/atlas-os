@@ -8,6 +8,7 @@ import {
 } from "../prospects/discovery";
 import { fetchWebPage } from "../tools/web/fetch";
 import { SearXNGProvider } from "../tools/web/searxng";
+import { FallbackWebSearchProvider } from "../tools/web/pool";
 
 export const prospectorAgent: AtlasAgent = {
   id: "prospector",
@@ -29,18 +30,30 @@ export const prospectorAgent: AtlasAgent = {
     let candidates = request.candidates ?? [];
 
     if (candidates.length === 0) {
-      const discoveryProviderUrl = process.env.ATLAS_SEARXNG_URL?.trim();
+      const configuredUrls = [
+        ...(process.env.ATLAS_SEARXNG_URLS?.split(",") ?? []),
+        ...(process.env.ATLAS_SEARXNG_URL
+          ? [process.env.ATLAS_SEARXNG_URL]
+          : []),
+      ]
+        .map((value) => value.trim().replace(/\/$/, ""))
+        .filter(Boolean);
 
-      if (discoveryProviderUrl) {
+      const uniqueUrls = [...new Set(configuredUrls)];
+
+      if (uniqueUrls.length > 0) {
         console.log(
-          `[prospector] Discovering candidates through SearXNG: ${discoveryProviderUrl}`,
+          `[prospector] Discovering candidates through ${uniqueUrls.length} SearXNG provider(s)`,
         );
 
-        const discovery = await discoverCandidates(
-          request,
-          new SearXNGProvider(discoveryProviderUrl),
+        const provider = new FallbackWebSearchProvider(
+          uniqueUrls.map((baseUrl, index) => ({
+            name: `searxng-${index + 1}`,
+            create: () => new SearXNGProvider(baseUrl),
+          })),
         );
 
+        const discovery = await discoverCandidates(request, provider);
         candidates = discovery.candidates;
 
         console.log(
