@@ -28,6 +28,33 @@ function unwrapResultUrl(value: string): string {
   }
 }
 
+function parseResults(html: string, limit: number) {
+  const results: Array<{ title: string; url: string; snippet: string }> = [];
+  const seen = new Set<string>();
+  const patterns = [
+    /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi,
+    /<a[^>]*rel="nofollow"[^>]*href="(https?:\/\/[^\"]+)"[^>]*>([\s\S]*?)<\/a>/gi,
+  ];
+
+  for (const pattern of patterns) {
+    for (const match of html.matchAll(pattern)) {
+      const resultUrl = unwrapResultUrl(match[1]);
+      const title = stripTags(match[2]);
+
+      if (!/^https?:\/\//i.test(resultUrl) || !title || seen.has(resultUrl)) {
+        continue;
+      }
+
+      seen.add(resultUrl);
+      results.push({ title, url: resultUrl, snippet: "" });
+
+      if (results.length >= limit) return results;
+    }
+  }
+
+  return results;
+}
+
 export class DuckDuckGoProvider implements WebSearchProvider {
   constructor(private readonly baseUrl = "https://html.duckduckgo.com/html/") {}
 
@@ -35,54 +62,50 @@ export class DuckDuckGoProvider implements WebSearchProvider {
     query: string,
     options: { limit?: number; language?: string } = {},
   ): Promise<WebSearchResponse> {
-    const url = new URL(this.baseUrl);
-    url.searchParams.set("q", query);
+    const limit = options.limit ?? 10;
+    const params = new URLSearchParams({ q: query });
+    if (options.language) params.set("kl", options.language);
 
-    if (options.language) {
-      url.searchParams.set("kl", options.language);
-    }
-
-    const response = await fetch(url, {
-      headers: {
-        accept: "text/html,application/xhtml+xml",
-        "user-agent": "ATLAS/0.1 autonomous-research-client",
-      },
-      signal: AbortSignal.timeout(10_000),
-    });
-
-    if (!response.ok) {
-      throw new Error(
-        `DuckDuckGo request failed: ${response.status} ${response.statusText}`,
-      );
-    }
-
-    const html = await response.text();
-    const results: Array<{ title: string; url: string; snippet: string }> = [];
-    const resultPattern = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-
-    for (const match of html.matchAll(resultPattern)) {
-      const resultUrl = unwrapResultUrl(match[1]);
-      const title = stripTags(match[2]);
-
-      if (!/^https?:\/\//i.test(resultUrl) || !title) {
-        continue;
-      }
-
-      results.push({
-        title,
-        url: resultUrl,
-        snippet: "",
-      });
-
-      if (results.length >= (options.limit ?? 10)) {
-        break;
-      }
-    }
-
-    return {
-      query,
-      results,
-      source: "duckduckgo",
+    const headers = {
+      Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
+      Referer: "https://html.duckduckgo.com/",
+      "User-Agent":
+        "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36",
     };
+
+    const endpoints = [
+      `${this.baseUrl}?${params.toString()}`,
+      `https://lite.duckduckgo.com/lite/?${params.toString()}`,
+    ];
+
+    const errors: string[] = [];
+
+    for (const endpoint of endpoints) {
+      try {
+        const response = await fetch(endpoint, {
+          headers,
+          signal: AbortSignal.timeout(10_000),
+        });
+
+        if (!response.ok) {
+          errors.push(`${response.status} ${response.statusText}`);
+          continue;
+        }
+
+        const html = await response.text();
+        const results = parseResults(html, limit);
+
+        if (results.length > 0) {
+          return { query, results, source: "duckduckgo" };
+        }
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+      }
+    }
+
+    throw new Error(
+      `DuckDuckGo returned no parseable results${errors.length ? ` (${errors.join(" | ")})` : ""}`,
+    );
   }
 }
