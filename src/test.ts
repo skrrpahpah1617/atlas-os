@@ -4,21 +4,20 @@ import { runProspectingWorkflow } from "./workflows/prospecting";
 const now = new Date().toISOString();
 
 const task: AtlasTask = {
-  id: "workflow-001",
+  id: "discovery-test-001",
   title: "Discover potential clients",
   description:
-    "Inspect the supplied public websites and create structured prospect records.",
+    "Find businesses that may need website and AI automation services.",
   kind: "prospecting",
   assignedAgent: "prospector",
   priority: "medium",
   status: "pending",
   input: {
-    candidates: [
-      {
-        url: "https://example.com",
-        source: "workflow-test",
-      },
-    ],
+    country: "United States",
+    industry: "small business",
+    service: "website and AI automation",
+    keywords: ["business", "website", "automation"],
+    limit: 5,
   },
   createdAt: now,
   updatedAt: now,
@@ -26,7 +25,7 @@ const task: AtlasTask = {
 
 runProspectingWorkflow(task)
   .then((tasks) => {
-    console.log("\n=== WORKFLOW COMPLETE ===");
+    console.log("\n=== DISCOVERY TEST COMPLETE ===");
 
     for (const completedTask of tasks) {
       console.log(`\nTask: ${completedTask.title}`);
@@ -38,6 +37,7 @@ runProspectingWorkflow(task)
     }
   })
   .catch((error) => {
-    console.error("\n=== WORKFLOW FAILED ===");
+    console.error("\n=== DISCOVERY TEST FAILED ===");
     console.error(error);
+    process.exitCode = 1;
   });
