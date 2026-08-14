@@ -80,6 +80,25 @@ export function qualifyProspect(
     criteria.hasPotentialNeed &&
     criteria.hasEvidence;
 
+  let action: QualificationResult["decision"]["action"];
+  let confidence = Math.min(100, score);
+  let rationale: string;
+
+  if (!criteria.hasIdentifiableBusiness || !criteria.hasEvidence) {
+    action = "reject";
+    confidence = Math.max(70, 100 - score);
+    rationale = "Insufficient trustworthy evidence to justify pursuing this prospect.";
+  } else if (qualified && score >= 85) {
+    action = "outreach";
+    rationale = "Strong commercial fit, evidence, and identified need justify personalized outreach.";
+  } else if (qualified) {
+    action = "research";
+    rationale = "The prospect meets the qualification threshold but needs additional research before outreach.";
+  } else {
+    action = "monitor";
+    rationale = "The prospect is identifiable but lacks enough evidence or a confirmed need for active pursuit.";
+  }
+
   return {
     prospectId: prospect.id,
     score,
@@ -87,8 +106,18 @@ export function qualifyProspect(
     criteria,
     reasons,
     risks,
-    recommendedAction: qualified
-      ? "Research further and prepare personalized outreach."
-      : "Do not prioritize until stronger evidence is available.",
+    recommendedAction:
+      action === "outreach"
+        ? "Prepare personalized outreach."
+        : action === "research"
+          ? "Research the prospect further before outreach."
+          : action === "monitor"
+            ? "Keep the prospect in the monitoring queue."
+            : "Do not prioritize this prospect.",
+    decision: {
+      action,
+      confidence,
+      rationale,
+    },
   };
 }
