@@ -9,6 +9,18 @@ export interface QualificationCriteria {
   likelyUsdMarket: boolean;
 }
 
+export type QualificationAction =
+  | "research"
+  | "outreach"
+  | "monitor"
+  | "reject";
+
+export interface QualificationDecision {
+  action: QualificationAction;
+  confidence: number;
+  rationale: string;
+}
+
 export interface QualificationResult {
   prospectId: string;
   score: number;
@@ -17,4 +29,5 @@ export interface QualificationResult {
   reasons: string[];
   risks: string[];
   recommendedAction: string;
+  decision: QualificationDecision;
 }
