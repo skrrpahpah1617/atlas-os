@@ -2,8 +2,12 @@ import type { AtlasAgent } from "./registry";
 import type { AtlasTask } from "../core/types";
 import { saveProspect } from "../prospects/store";
 import type { Prospect } from "../prospects/types";
-import type { DiscoveryRequest } from "../prospects/discovery";
+import {
+  discoverCandidates,
+  type DiscoveryRequest,
+} from "../prospects/discovery";
 import { fetchWebPage } from "../tools/web/fetch";
+import { SearXNGProvider } from "../tools/web/searxng";
 
 export const prospectorAgent: AtlasAgent = {
   id: "prospector",
@@ -22,8 +26,28 @@ export const prospectorAgent: AtlasAgent = {
     console.log(`[prospector] Objective: ${task.title}`);
 
     const request = (task.input ?? {}) as Partial<DiscoveryRequest>;
+    let candidates = request.candidates ?? [];
 
-    const candidates = request.candidates ?? [];
+    if (candidates.length === 0) {
+      const discoveryProviderUrl = process.env.ATLAS_SEARXNG_URL?.trim();
+
+      if (discoveryProviderUrl) {
+        console.log(
+          `[prospector] Discovering candidates through SearXNG: ${discoveryProviderUrl}`,
+        );
+
+        const discovery = await discoverCandidates(
+          request,
+          new SearXNGProvider(discoveryProviderUrl),
+        );
+
+        candidates = discovery.candidates;
+
+        console.log(
+          `[prospector] Discovery returned ${candidates.length} candidates from ${discovery.queries.length} queries`,
+        );
+      }
+    }
 
     if (candidates.length === 0) {
       task.result = {
@@ -33,11 +57,11 @@ export const prospectorAgent: AtlasAgent = {
         prospectsFound: 0,
         prospects: [],
         summary:
-          "No discovery candidates were supplied. Web discovery provider is not connected yet.",
+          "No discovery candidates were supplied and no discovery provider is configured.",
         completedAt: new Date().toISOString(),
       };
 
-      console.log("[prospector] No candidates supplied.");
+      console.log("[prospector] No candidates available.");
       return;
     }
 
@@ -52,13 +76,14 @@ export const prospectorAgent: AtlasAgent = {
         const prospect: Prospect = {
           id: crypto.randomUUID(),
 
-          companyName: page.title || "Unknown business",
+          companyName: page.title || candidate.title || "Unknown business",
           website: candidate.url,
 
           country: request.country,
           industry: request.industry,
 
-          description: page.text.slice(0, 1000),
+          description:
+            page.text.slice(0, 1000) || candidate.snippet || "",
 
           priority: "medium",
           status: "new",
