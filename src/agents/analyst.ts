@@ -1,6 +1,6 @@
 import type { AtlasAgent } from "./registry";
 import type { AtlasTask } from "../core/types";
-import { getProspect } from "../prospects/store";
+import { getProspect, saveProspect } from "../prospects/store";
 import { qualifyProspect } from "../qualification/scorer";
 
 export const analystAgent: AtlasAgent = {
@@ -14,6 +14,7 @@ export const analystAgent: AtlasAgent = {
     "qualification",
     "scoring",
     "evaluation",
+    "decisioning",
   ],
 
   async run(task: AtlasTask): Promise<void> {
@@ -36,20 +37,43 @@ export const analystAgent: AtlasAgent = {
 
     const qualification = qualifyProspect(prospect);
 
+    const status =
+      qualification.decision.action === "outreach"
+        ? "qualified"
+        : qualification.decision.action === "reject"
+          ? "rejected"
+          : qualification.decision.action === "research"
+            ? "researching"
+            : "new";
+
+    saveProspect({
+      ...prospect,
+      score: qualification.score,
+      priority:
+        qualification.score >= 85
+          ? "high"
+          : qualification.score >= 70
+            ? "medium"
+            : "low",
+      status,
+      updatedAt: new Date().toISOString(),
+    });
+
     task.result = {
       agent: "analyst",
       status: "completed",
       objective: task.title,
       prospectId,
       qualification,
+      nextAction: qualification.decision.action,
       summary: qualification.qualified
-        ? "Prospect qualified for further research and outreach."
-        : "Prospect did not meet the current qualification threshold.",
+        ? `Prospect qualified. Next action: ${qualification.decision.action}.`
+        : `Prospect not actively qualified. Next action: ${qualification.decision.action}.`,
       completedAt: new Date().toISOString(),
     };
 
     console.log(
-      `[analyst] ${prospect.companyName}: ${qualification.score}/100`,
+      `[analyst] ${prospect.companyName}: ${qualification.score}/100 → ${qualification.decision.action}`,
     );
 
     console.log(`[analyst] Completed task: ${task.id}`);
