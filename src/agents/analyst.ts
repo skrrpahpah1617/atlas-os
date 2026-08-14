@@ -36,13 +36,14 @@ export const analystAgent: AtlasAgent = {
     }
 
     const qualification = qualifyProspect(prospect);
+    const action = qualification.decision.action;
 
     const status =
-      qualification.decision.action === "outreach"
+      action === "outreach"
         ? "qualified"
-        : qualification.decision.action === "reject"
+        : action === "reject"
           ? "rejected"
-          : qualification.decision.action === "research"
+          : action === "research"
             ? "researching"
             : "new";
 
@@ -65,15 +66,17 @@ export const analystAgent: AtlasAgent = {
       objective: task.title,
       prospectId,
       qualification,
-      nextAction: qualification.decision.action,
+      nextAction: action,
+      researchRequired: action === "research",
+      evidenceCount: prospect.evidence.length,
       summary: qualification.qualified
-        ? `Prospect qualified. Next action: ${qualification.decision.action}.`
-        : `Prospect not actively qualified. Next action: ${qualification.decision.action}.`,
+        ? `Prospect qualified. Next action: ${action}.`
+        : `Prospect not actively qualified. Next action: ${action}.`,
       completedAt: new Date().toISOString(),
     };
 
     console.log(
-      `[analyst] ${prospect.companyName}: ${qualification.score}/100 → ${qualification.decision.action}`,
+      `[analyst] ${prospect.companyName}: ${qualification.score}/100 → ${action}`,
     );
 
     console.log(`[analyst] Completed task: ${task.id}`);
