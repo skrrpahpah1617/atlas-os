@@ -29,6 +29,7 @@ export const prospectorAgent: AtlasAgent = {
 
     const request = (task.input ?? {}) as Partial<DiscoveryRequest>;
     let candidates = request.candidates ?? [];
+    let discoveryError: string | undefined;
 
     if (candidates.length === 0) {
       const configuredUrls = [
@@ -54,12 +55,20 @@ export const prospectorAgent: AtlasAgent = {
           })),
         );
 
-        const discovery = await discoverCandidates(request, provider);
-        candidates = discovery.candidates;
+        try {
+          const discovery = await discoverCandidates(request, provider);
+          candidates = discovery.candidates;
 
-        console.log(
-          `[prospector] Discovery returned ${candidates.length} candidates from ${discovery.queries.length} queries`,
-        );
+          console.log(
+            `[prospector] Discovery returned ${candidates.length} candidates from ${discovery.queries.length} queries`,
+          );
+        } catch (error) {
+          discoveryError =
+            error instanceof Error ? error.message : String(error);
+          console.warn(
+            `[prospector] Discovery provider unavailable: ${discoveryError}`,
+          );
+        }
       }
     }
 
@@ -70,8 +79,11 @@ export const prospectorAgent: AtlasAgent = {
         objective: task.title,
         prospectsFound: 0,
         prospects: [],
-        summary:
-          "No discovery candidates were supplied and no discovery provider is configured.",
+        degraded: Boolean(discoveryError),
+        discoveryError,
+        summary: discoveryError
+          ? "Discovery could not reach any configured web search provider. No prospects were created."
+          : "No discovery candidates were supplied and no discovery provider is configured.",
         completedAt: new Date().toISOString(),
       };
 
@@ -130,6 +142,7 @@ export const prospectorAgent: AtlasAgent = {
       objective: task.title,
       prospectsFound: prospects.length,
       prospects,
+      degraded: false,
       summary: `Processed ${candidates.length} candidate URLs and created ${prospects.length} prospect records.`,
       completedAt: new Date().toISOString(),
     };
