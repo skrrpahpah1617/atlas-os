@@ -1,6 +1,7 @@
 import type { AtlasAgent } from "./registry";
 import type { AtlasTask } from "../core/types";
 import { saveProspect } from "../prospects/store";
+import { enrichProspect } from "../prospects/enrichment";
 import type { Prospect } from "../prospects/types";
 import {
   discoverCandidates,
@@ -86,21 +87,16 @@ export const prospectorAgent: AtlasAgent = {
 
         const page = await fetchWebPage(candidate.url);
 
-        const prospect: Prospect = {
+        const baseProspect: Prospect = {
           id: crypto.randomUUID(),
-
           companyName: page.title || candidate.title || "Unknown business",
           website: candidate.url,
-
           country: request.country,
           industry: request.industry,
-
           description:
             page.text.slice(0, 1000) || candidate.snippet || "",
-
           priority: "medium",
           status: "new",
-
           evidence: [
             {
               source: candidate.url,
@@ -108,12 +104,12 @@ export const prospectorAgent: AtlasAgent = {
               relevance: "Public webpage used for initial prospect discovery.",
             },
           ],
-
           discoveredAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
 
-        const saved = saveProspect(prospect);
+        const enriched = enrichProspect(baseProspect, page);
+        const saved = saveProspect(enriched);
 
         prospects.push(saved);
 
