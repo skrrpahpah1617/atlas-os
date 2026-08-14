@@ -11,6 +11,14 @@ import { fetchWebPage } from "../tools/web/fetch";
 import { SearXNGProvider } from "../tools/web/searxng";
 import { FallbackWebSearchProvider } from "../tools/web/pool";
 
+const DEFAULT_SEARXNG_URLS = [
+  "https://searx.tiekoetter.com",
+  "https://searx.oloke.xyz",
+  "https://searx.thefloatinglab.world",
+  "https://search.rhscz.eu",
+  "https://search.2b9t.xyz",
+];
+
 export const prospectorAgent: AtlasAgent = {
   id: "prospector",
   name: "Prospector",
@@ -41,34 +49,38 @@ export const prospectorAgent: AtlasAgent = {
         .map((value) => value.trim().replace(/\/$/, ""))
         .filter(Boolean);
 
-      const uniqueUrls = [...new Set(configuredUrls)];
+      const uniqueUrls = [
+        ...new Set(
+          configuredUrls.length > 0
+            ? configuredUrls
+            : DEFAULT_SEARXNG_URLS,
+        ),
+      ];
 
-      if (uniqueUrls.length > 0) {
+      console.log(
+        `[prospector] Discovering candidates through ${uniqueUrls.length} SearXNG provider(s)`,
+      );
+
+      const provider = new FallbackWebSearchProvider(
+        uniqueUrls.map((baseUrl, index) => ({
+          name: `searxng-${index + 1}`,
+          create: () => new SearXNGProvider(baseUrl),
+        })),
+      );
+
+      try {
+        const discovery = await discoverCandidates(request, provider);
+        candidates = discovery.candidates;
+
         console.log(
-          `[prospector] Discovering candidates through ${uniqueUrls.length} SearXNG provider(s)`,
+          `[prospector] Discovery returned ${candidates.length} candidates from ${discovery.queries.length} queries`,
         );
-
-        const provider = new FallbackWebSearchProvider(
-          uniqueUrls.map((baseUrl, index) => ({
-            name: `searxng-${index + 1}`,
-            create: () => new SearXNGProvider(baseUrl),
-          })),
+      } catch (error) {
+        discoveryError =
+          error instanceof Error ? error.message : String(error);
+        console.warn(
+          `[prospector] Discovery provider unavailable: ${discoveryError}`,
         );
-
-        try {
-          const discovery = await discoverCandidates(request, provider);
-          candidates = discovery.candidates;
-
-          console.log(
-            `[prospector] Discovery returned ${candidates.length} candidates from ${discovery.queries.length} queries`,
-          );
-        } catch (error) {
-          discoveryError =
-            error instanceof Error ? error.message : String(error);
-          console.warn(
-            `[prospector] Discovery provider unavailable: ${discoveryError}`,
-          );
-        }
       }
     }
 
