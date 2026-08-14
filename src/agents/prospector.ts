@@ -9,6 +9,7 @@ import {
 } from "../prospects/discovery";
 import { fetchWebPage } from "../tools/web/fetch";
 import { SearXNGProvider } from "../tools/web/searxng";
+import { DuckDuckGoProvider } from "../tools/web/duckduckgo";
 import { FallbackWebSearchProvider } from "../tools/web/pool";
 
 const DEFAULT_SEARXNG_URLS = [
@@ -49,7 +50,7 @@ export const prospectorAgent: AtlasAgent = {
         .map((value) => value.trim().replace(/\/$/, ""))
         .filter(Boolean);
 
-      const uniqueUrls = [
+      const searxUrls = [
         ...new Set(
           configuredUrls.length > 0
             ? configuredUrls
@@ -57,16 +58,22 @@ export const prospectorAgent: AtlasAgent = {
         ),
       ];
 
-      console.log(
-        `[prospector] Discovering candidates through ${uniqueUrls.length} SearXNG provider(s)`,
-      );
-
-      const provider = new FallbackWebSearchProvider(
-        uniqueUrls.map((baseUrl, index) => ({
+      const factories = [
+        {
+          name: "duckduckgo",
+          create: () => new DuckDuckGoProvider(),
+        },
+        ...searxUrls.map((baseUrl, index) => ({
           name: `searxng-${index + 1}`,
           create: () => new SearXNGProvider(baseUrl),
         })),
+      ];
+
+      console.log(
+        `[prospector] Discovering candidates through ${factories.length} web search provider(s)`,
       );
+
+      const provider = new FallbackWebSearchProvider(factories);
 
       try {
         const discovery = await discoverCandidates(request, provider);
