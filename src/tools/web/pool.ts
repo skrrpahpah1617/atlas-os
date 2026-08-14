@@ -8,22 +8,13 @@ interface ProviderState {
 }
 
 const providerState = new Map<string, ProviderState>();
-
 const COOLDOWN_BASE_MS = 5_000;
 const COOLDOWN_MAX_MS = 5 * 60_000;
 
 function getState(provider: SearchProvider): ProviderState {
-  const current = providerState.get(provider.name) ?? {
-    failures: 0,
-    cooldownUntil: 0,
-  };
+  const current = providerState.get(provider.name) ?? { failures: 0, cooldownUntil: 0 };
   providerState.set(provider.name, current);
   return current;
-}
-
-function isRetryable(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /\b(403|408|425|429|500|502|503|504)\b|timeout|temporar|rate.?limit/i.test(message);
 }
 
 function markFailure(provider: SearchProvider): void {
@@ -42,39 +33,31 @@ function markSuccess(provider: SearchProvider): void {
   state.cooldownUntil = 0;
 }
 
-function availableProviders(providers: SearchProvider[]): SearchProvider[] {
-  const now = Date.now();
-  return providers.filter((provider) => getState(provider).cooldownUntil <= now);
-}
-
-export interface SearchPoolOptions {
-  providers?: SearchProvider[];
-  maxResults?: number;
-  maxAttemptsPerProvider?: number;
+function isAvailable(provider: SearchProvider): boolean {
+  return getState(provider).cooldownUntil <= Date.now();
 }
 
 export async function searchWithPool(
   query: string,
-  options: SearchPoolOptions = {},
+  options: {
+    providers?: SearchProvider[];
+    maxResults?: number;
+    maxAttemptsPerProvider?: number;
+  } = {},
 ): Promise<SearchResult[]> {
   const providers = options.providers ?? [
-    {
-      name: "duckduckgo",
-      search: searchDuckDuckGo,
-    },
-    {
-      name: "searxng",
-      search: searchSearXNG,
-    },
+    { name: "duckduckgo", search: searchDuckDuckGo },
+    { name: "searxng", search: searchSearXNG },
   ];
-
   const maxResults = options.maxResults ?? 10;
-  const maxAttemptsPerProvider = options.maxAttemptsPerProvider ?? 1;
+  const attempts = Math.max(1, options.maxAttemptsPerProvider ?? 1);
   const results: SearchResult[] = [];
   const seen = new Set<string>();
 
-  for (const provider of availableProviders(providers)) {
-    for (let attempt = 0; attempt < maxAttemptsPerProvider; attempt += 1) {
+  for (const provider of providers) {
+    if (!isAvailable(provider)) continue;
+
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       try {
         const providerResults = await provider.search(query);
         markSuccess(provider);
@@ -86,17 +69,10 @@ export async function searchWithPool(
           results.push(result);
           if (results.length >= maxResults) return results;
         }
-
         break;
-      } catch (error) {
+      } catch {
         markFailure(provider);
-
-        // A provider returning a transient/rate-limit error should not prevent
-        // the pool from trying another provider. Non-retryable errors also do
-        // not abort discovery because provider failure is isolated by design.
-        if (!isRetryable(error) || attempt + 1 >= maxAttemptsPerProvider) {
-          break;
-        }
+        if (attempt + 1 >= attempts) break;
       }
     }
   }
