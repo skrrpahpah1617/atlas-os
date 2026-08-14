@@ -4,7 +4,10 @@ import type {
 } from "./types";
 
 export class SearXNGProvider implements WebSearchProvider {
-  constructor(private readonly baseUrl: string) {}
+  constructor(
+    private readonly baseUrl: string,
+    private readonly userAgent = "ATLAS/0.1 (+https://github.com/skrrpahpah1617/atlas-os)",
+  ) {}
 
   async search(
     query: string,
@@ -22,11 +25,20 @@ export class SearXNGProvider implements WebSearchProvider {
       url.searchParams.set("language", options.language);
     }
 
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": this.userAgent,
+      },
+      signal: AbortSignal.timeout(15_000),
+    });
 
     if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      const detail = body.slice(0, 200).replace(/\s+/g, " ").trim();
+
       throw new Error(
-        `SearXNG request failed: ${response.status} ${response.statusText}`,
+        `SearXNG request failed: ${response.status} ${response.statusText}${detail ? ` — ${detail}` : ""}`,
       );
     }
 
