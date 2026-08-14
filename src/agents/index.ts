@@ -1,6 +1,14 @@
 import { AgentRegistry } from "./registry";
+import { orionAgent } from "./orion";
+import { prospectorAgent } from "./prospector";
 import { researchAgent } from "./research";
+import { analystAgent } from "./analyst";
+import { operatorAgent } from "./operator";
 
 export const agentRegistry = new AgentRegistry();
 
+agentRegistry.register(orionAgent);
+agentRegistry.register(prospectorAgent);
 agentRegistry.register(researchAgent);
+agentRegistry.register(analystAgent);
+agentRegistry.register(operatorAgent);

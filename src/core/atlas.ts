@@ -1,14 +1,21 @@
-import type { AtlasEvent, AtlasState, AtlasTask, TaskPriority } from "./types";
+import type {
+  AtlasEvent,
+  AtlasState,
+  AtlasTask,
+  AtlasTaskKind,
+  AtlasAgentId,
+  TaskPriority,
+} from "./types";
+import { TaskEngine } from "./task-engine";
+import { loadState, saveState } from "../data/store";
 
 export class AtlasCore {
   private state: AtlasState;
+  private taskEngine: TaskEngine;
 
   constructor() {
-    this.state = {
-      status: "idle",
-      tasks: [],
-      events: [],
-    };
+    this.state = loadState();
+    this.taskEngine = new TaskEngine(this.state);
   }
 
   getState(): AtlasState {
@@ -17,12 +24,18 @@ export class AtlasCore {
 
   setStatus(status: AtlasState["status"]): void {
     this.state.status = status;
+    this.persist();
   }
 
   createTask(
     title: string,
     description = "",
     priority: TaskPriority = "medium",
+    options: {
+      kind?: AtlasTaskKind;
+      assignedAgent?: AtlasAgentId;
+      input?: Record<string, unknown>;
+    } = {},
   ): AtlasTask {
     const now = new Date().toISOString();
 
@@ -32,6 +45,9 @@ export class AtlasCore {
       description,
       priority,
       status: "pending",
+      kind: options.kind,
+      assignedAgent: options.assignedAgent,
+      input: options.input,
       createdAt: now,
       updatedAt: now,
     };
@@ -43,14 +59,39 @@ export class AtlasCore {
       title: task.title,
     });
 
+    this.persist();
+
     return structuredClone(task);
+  }
+
+  async executeTask(task: AtlasTask): Promise<AtlasTask> {
+    const storedTask = this.state.tasks.find(
+      (item) => item.id === task.id,
+    );
+
+    if (!storedTask) {
+      throw new Error(`Task not found: ${task.id}`);
+    }
+
+    await this.taskEngine.execute(storedTask);
+
+    this.persist();
+
+    return structuredClone(storedTask);
   }
 
   updateTask(
     id: string,
-    updates: Partial<Pick<AtlasTask, "title" | "description" | "priority" | "status">>,
+    updates: Partial<
+      Pick<
+        AtlasTask,
+        "title" | "description" | "priority" | "status"
+      >
+    >,
   ): AtlasTask | null {
-    const task = this.state.tasks.find((item) => item.id === id);
+    const task = this.state.tasks.find(
+      (item) => item.id === id,
+    );
 
     if (!task) {
       return null;
@@ -64,10 +105,15 @@ export class AtlasCore {
       updates,
     });
 
+    this.persist();
+
     return structuredClone(task);
   }
 
-  emit(type: string, payload: Record<string, unknown> = {}): AtlasEvent {
+  emit(
+    type: string,
+    payload: Record<string, unknown> = {},
+  ): AtlasEvent {
     const event: AtlasEvent = {
       id: crypto.randomUUID(),
       type,
@@ -78,5 +124,9 @@ export class AtlasCore {
     this.state.events.push(event);
 
     return structuredClone(event);
+  }
+
+  private persist(): void {
+    saveState(this.state);
   }
 }

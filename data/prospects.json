@@ -1,0 +1,36 @@
+[
+  {
+    "id": "d4c29c3b-f80e-4da9-b9e7-607eba85ebfe",
+    "companyName": "Example Domain",
+    "website": "https://example.com",
+    "description": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+    "priority": "medium",
+    "status": "new",
+    "evidence": [
+      {
+        "source": "https://example.com",
+        "observation": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+        "relevance": "Public webpage used for initial prospect discovery."
+      }
+    ],
+    "discoveredAt": "2026-08-14T14:48:33.305Z",
+    "updatedAt": "2026-08-14T14:48:33.305Z"
+  },
+  {
+    "id": "57cf6f90-af4e-43e6-b216-b41eeec3136f",
+    "companyName": "Example Domain",
+    "website": "https://example.com",
+    "description": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+    "priority": "medium",
+    "status": "new",
+    "evidence": [
+      {
+        "source": "https://example.com",
+        "observation": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+        "relevance": "Public webpage used for initial prospect discovery."
+      }
+    ],
+    "discoveredAt": "2026-08-14T14:55:48.955Z",
+    "updatedAt": "2026-08-14T14:55:48.955Z"
+  }
+]

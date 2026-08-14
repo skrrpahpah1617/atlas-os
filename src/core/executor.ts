@@ -1,14 +1,39 @@
 import type { AtlasTask } from "./types";
-import { routeTask } from "./router";
-import { agentRegistry } from "../agents";
+import { AtlasCore } from "./atlas";
 
-export async function executeTask(task: AtlasTask): Promise<void> {
-  const route = routeTask(task);
-  const agent = agentRegistry.get(route);
+export const atlas = new AtlasCore();
 
-  if (!agent) {
-    throw new Error(`No agent registered for route: ${route}`);
+export async function executeTask(
+  task: AtlasTask,
+): Promise<void> {
+  const created = atlas.createTask(
+    task.title,
+    task.description ?? "",
+    task.priority,
+    {
+      kind: task.kind,
+      assignedAgent: task.assignedAgent,
+      input: task.input,
+    },
+  );
+
+  task.id = created.id;
+  task.status = created.status;
+  task.createdAt = created.createdAt;
+  task.updatedAt = created.updatedAt;
+
+  await atlas.executeTask(created);
+
+  const completed = atlas
+    .getState()
+    .tasks
+    .find((item) => item.id === created.id);
+
+  if (!completed) {
+    throw new Error(
+      `Task disappeared during execution: ${created.id}`,
+    );
   }
 
-  await agent.run(task);
+  Object.assign(task, completed);
 }

@@ -1,0 +1,659 @@
+{
+  "status": "idle",
+  "tasks": [
+    {
+      "id": "be4aaf48-b663-446b-8fb5-0d6e24fbb8e2",
+      "title": "Discover potential clients",
+      "description": "Inspect the supplied public websites and create structured prospect records.",
+      "priority": "medium",
+      "status": "completed",
+      "kind": "prospecting",
+      "assignedAgent": "prospector",
+      "input": {
+        "candidates": [
+          {
+            "url": "https://example.com",
+            "source": "workflow-test"
+          }
+        ]
+      },
+      "createdAt": "2026-08-14T14:34:25.485Z",
+      "updatedAt": "2026-08-14T14:34:25.603Z",
+      "result": {
+        "agent": "prospector",
+        "status": "completed",
+        "objective": "Discover potential clients",
+        "prospectsFound": 1,
+        "prospects": [
+          {
+            "id": "6cf78174-0cac-425d-a75b-87bea639c351",
+            "companyName": "Example Domain",
+            "website": "https://example.com",
+            "description": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+            "priority": "medium",
+            "status": "new",
+            "evidence": [
+              {
+                "source": "https://example.com",
+                "observation": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+                "relevance": "Public webpage used for initial prospect discovery."
+              }
+            ],
+            "discoveredAt": "2026-08-14T14:34:25.601Z",
+            "updatedAt": "2026-08-14T14:34:25.601Z"
+          }
+        ],
+        "summary": "Processed 1 candidate URLs and created 1 prospect records.",
+        "completedAt": "2026-08-14T14:34:25.603Z"
+      }
+    },
+    {
+      "id": "ef01620f-2b9b-4509-94ad-f417e924ccfb",
+      "title": "Qualify prospect 6cf78174-0cac-425d-a75b-87bea639c351",
+      "description": "Evaluate the discovered prospect for commercial fit and outreach priority.",
+      "priority": "medium",
+      "status": "completed",
+      "kind": "qualification",
+      "assignedAgent": "analyst",
+      "input": {
+        "prospectId": "6cf78174-0cac-425d-a75b-87bea639c351"
+      },
+      "createdAt": "2026-08-14T14:34:25.604Z",
+      "updatedAt": "2026-08-14T14:34:25.606Z",
+      "result": {
+        "agent": "analyst",
+        "status": "completed",
+        "objective": "Qualify prospect 6cf78174-0cac-425d-a75b-87bea639c351",
+        "prospectId": "6cf78174-0cac-425d-a75b-87bea639c351",
+        "qualification": {
+          "prospectId": "6cf78174-0cac-425d-a75b-87bea639c351",
+          "score": 65,
+          "qualified": true,
+          "criteria": {
+            "hasWebsite": true,
+            "hasIdentifiableBusiness": true,
+            "hasPotentialNeed": false,
+            "hasEvidence": true,
+            "commercialFit": true,
+            "likelyUsdMarket": false
+          },
+          "reasons": [
+            "Business has a public website.",
+            "Business identity appears identifiable.",
+            "Evidence from a public source is available.",
+            "Business appears commercially relevant."
+          ],
+          "risks": [
+            "No specific commercial need has been established."
+          ],
+          "recommendedAction": "Research further and prepare personalized outreach."
+        },
+        "summary": "Prospect qualified for further research and outreach.",
+        "completedAt": "2026-08-14T14:34:25.606Z"
+      }
+    },
+    {
+      "id": "7f30c2ce-77ef-42f6-8256-0df8f8655265",
+      "title": "Discover potential clients",
+      "description": "Inspect the supplied public websites and create structured prospect records.",
+      "priority": "medium",
+      "status": "completed",
+      "kind": "prospecting",
+      "assignedAgent": "prospector",
+      "input": {
+        "candidates": [
+          {
+            "url": "https://example.com",
+            "source": "workflow-test"
+          }
+        ]
+      },
+      "createdAt": "2026-08-14T14:42:29.760Z",
+      "updatedAt": "2026-08-14T14:42:29.861Z",
+      "result": {
+        "agent": "prospector",
+        "status": "completed",
+        "objective": "Discover potential clients",
+        "prospectsFound": 1,
+        "prospects": [
+          {
+            "id": "b08cb725-2563-4f48-9dc0-609e145bec74",
+            "companyName": "Example Domain",
+            "website": "https://example.com",
+            "description": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+            "priority": "medium",
+            "status": "new",
+            "evidence": [
+              {
+                "source": "https://example.com",
+                "observation": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+                "relevance": "Public webpage used for initial prospect discovery."
+              }
+            ],
+            "discoveredAt": "2026-08-14T14:42:29.858Z",
+            "updatedAt": "2026-08-14T14:42:29.858Z"
+          }
+        ],
+        "summary": "Processed 1 candidate URLs and created 1 prospect records.",
+        "completedAt": "2026-08-14T14:42:29.861Z"
+      }
+    },
+    {
+      "id": "1a4addae-0ec3-4977-92cd-32e77c25bd7b",
+      "title": "Qualify prospect b08cb725-2563-4f48-9dc0-609e145bec74",
+      "description": "Evaluate the discovered prospect for commercial fit and outreach priority.",
+      "priority": "medium",
+      "status": "completed",
+      "kind": "qualification",
+      "assignedAgent": "analyst",
+      "input": {
+        "prospectId": "b08cb725-2563-4f48-9dc0-609e145bec74"
+      },
+      "createdAt": "2026-08-14T14:42:29.863Z",
+      "updatedAt": "2026-08-14T14:42:29.864Z",
+      "result": {
+        "agent": "analyst",
+        "status": "completed",
+        "objective": "Qualify prospect b08cb725-2563-4f48-9dc0-609e145bec74",
+        "prospectId": "b08cb725-2563-4f48-9dc0-609e145bec74",
+        "qualification": {
+          "prospectId": "b08cb725-2563-4f48-9dc0-609e145bec74",
+          "score": 65,
+          "qualified": true,
+          "criteria": {
+            "hasWebsite": true,
+            "hasIdentifiableBusiness": true,
+            "hasPotentialNeed": false,
+            "hasEvidence": true,
+            "commercialFit": true,
+            "likelyUsdMarket": false
+          },
+          "reasons": [
+            "Business has a public website.",
+            "Business identity appears identifiable.",
+            "Evidence from a public source is available.",
+            "Business appears commercially relevant."
+          ],
+          "risks": [
+            "No specific commercial need has been established."
+          ],
+          "recommendedAction": "Research further and prepare personalized outreach."
+        },
+        "summary": "Prospect qualified for further research and outreach.",
+        "completedAt": "2026-08-14T14:42:29.864Z"
+      }
+    },
+    {
+      "id": "91571096-f3cd-4301-87a3-cfff845de374",
+      "title": "Discover potential clients",
+      "description": "Inspect the supplied public websites and create structured prospect records.",
+      "priority": "medium",
+      "status": "completed",
+      "kind": "prospecting",
+      "assignedAgent": "prospector",
+      "input": {
+        "candidates": [
+          {
+            "url": "https://example.com",
+            "source": "workflow-test"
+          }
+        ]
+      },
+      "createdAt": "2026-08-14T14:48:33.211Z",
+      "updatedAt": "2026-08-14T14:48:33.307Z",
+      "result": {
+        "agent": "prospector",
+        "status": "completed",
+        "objective": "Discover potential clients",
+        "prospectsFound": 1,
+        "prospects": [
+          {
+            "id": "d4c29c3b-f80e-4da9-b9e7-607eba85ebfe",
+            "companyName": "Example Domain",
+            "website": "https://example.com",
+            "description": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+            "priority": "medium",
+            "status": "new",
+            "evidence": [
+              {
+                "source": "https://example.com",
+                "observation": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+                "relevance": "Public webpage used for initial prospect discovery."
+              }
+            ],
+            "discoveredAt": "2026-08-14T14:48:33.305Z",
+            "updatedAt": "2026-08-14T14:48:33.305Z"
+          }
+        ],
+        "summary": "Processed 1 candidate URLs and created 1 prospect records.",
+        "completedAt": "2026-08-14T14:48:33.307Z"
+      }
+    },
+    {
+      "id": "51493905-4237-4306-915e-386cab7d7d5d",
+      "title": "Qualify prospect d4c29c3b-f80e-4da9-b9e7-607eba85ebfe",
+      "description": "Evaluate the discovered prospect for commercial fit and outreach priority.",
+      "priority": "medium",
+      "status": "completed",
+      "kind": "qualification",
+      "assignedAgent": "analyst",
+      "input": {
+        "prospectId": "d4c29c3b-f80e-4da9-b9e7-607eba85ebfe"
+      },
+      "createdAt": "2026-08-14T14:48:33.309Z",
+      "updatedAt": "2026-08-14T14:48:33.321Z",
+      "result": {
+        "agent": "analyst",
+        "status": "completed",
+        "objective": "Qualify prospect d4c29c3b-f80e-4da9-b9e7-607eba85ebfe",
+        "prospectId": "d4c29c3b-f80e-4da9-b9e7-607eba85ebfe",
+        "qualification": {
+          "prospectId": "d4c29c3b-f80e-4da9-b9e7-607eba85ebfe",
+          "score": 65,
+          "qualified": true,
+          "criteria": {
+            "hasWebsite": true,
+            "hasIdentifiableBusiness": true,
+            "hasPotentialNeed": false,
+            "hasEvidence": true,
+            "commercialFit": true,
+            "likelyUsdMarket": false
+          },
+          "reasons": [
+            "Business has a public website.",
+            "Business identity appears identifiable.",
+            "Evidence from a public source is available.",
+            "Business appears commercially relevant."
+          ],
+          "risks": [
+            "No specific commercial need has been established."
+          ],
+          "recommendedAction": "Research further and prepare personalized outreach."
+        },
+        "summary": "Prospect qualified for further research and outreach.",
+        "completedAt": "2026-08-14T14:48:33.321Z"
+      }
+    },
+    {
+      "id": "56a157e2-b491-4a70-9722-a7d473c9bf63",
+      "title": "Discover potential clients",
+      "description": "Inspect the supplied public websites and create structured prospect records.",
+      "priority": "medium",
+      "status": "completed",
+      "kind": "prospecting",
+      "assignedAgent": "prospector",
+      "input": {
+        "candidates": [
+          {
+            "url": "https://example.com",
+            "source": "workflow-test"
+          }
+        ]
+      },
+      "createdAt": "2026-08-14T14:55:48.806Z",
+      "updatedAt": "2026-08-14T14:55:48.956Z",
+      "result": {
+        "agent": "prospector",
+        "status": "completed",
+        "objective": "Discover potential clients",
+        "prospectsFound": 1,
+        "prospects": [
+          {
+            "id": "57cf6f90-af4e-43e6-b216-b41eeec3136f",
+            "companyName": "Example Domain",
+            "website": "https://example.com",
+            "description": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+            "priority": "medium",
+            "status": "new",
+            "evidence": [
+              {
+                "source": "https://example.com",
+                "observation": "Example Domain Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. Learn more",
+                "relevance": "Public webpage used for initial prospect discovery."
+              }
+            ],
+            "discoveredAt": "2026-08-14T14:55:48.955Z",
+            "updatedAt": "2026-08-14T14:55:48.955Z"
+          }
+        ],
+        "summary": "Processed 1 candidate URLs and created 1 prospect records.",
+        "completedAt": "2026-08-14T14:55:48.956Z"
+      }
+    },
+    {
+      "id": "e933f5fc-3401-4f6b-acad-b4386474524d",
+      "title": "Qualify prospect 57cf6f90-af4e-43e6-b216-b41eeec3136f",
+      "description": "Evaluate the discovered prospect for commercial fit and outreach priority.",
+      "priority": "medium",
+      "status": "completed",
+      "kind": "qualification",
+      "assignedAgent": "analyst",
+      "input": {
+        "prospectId": "57cf6f90-af4e-43e6-b216-b41eeec3136f"
+      },
+      "createdAt": "2026-08-14T14:55:48.957Z",
+      "updatedAt": "2026-08-14T14:55:48.960Z",
+      "result": {
+        "agent": "analyst",
+        "status": "completed",
+        "objective": "Qualify prospect 57cf6f90-af4e-43e6-b216-b41eeec3136f",
+        "prospectId": "57cf6f90-af4e-43e6-b216-b41eeec3136f",
+        "qualification": {
+          "prospectId": "57cf6f90-af4e-43e6-b216-b41eeec3136f",
+          "score": 65,
+          "qualified": false,
+          "criteria": {
+            "hasWebsite": true,
+            "hasIdentifiableBusiness": true,
+            "hasPotentialNeed": false,
+            "hasEvidence": true,
+            "commercialFit": true,
+            "likelyUsdMarket": false
+          },
+          "reasons": [
+            "Business has a public website.",
+            "Business identity appears identifiable.",
+            "Evidence from a public source is available.",
+            "Business appears commercially relevant."
+          ],
+          "risks": [
+            "No specific commercial need has been established."
+          ],
+          "recommendedAction": "Do not prioritize until stronger evidence is available."
+        },
+        "summary": "Prospect did not meet the current qualification threshold.",
+        "completedAt": "2026-08-14T14:55:48.960Z"
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "12d172c5-219a-463e-bd6b-3325a9e37eeb",
+      "type": "task.created",
+      "timestamp": "2026-08-14T14:34:25.486Z",
+      "payload": {
+        "taskId": "be4aaf48-b663-446b-8fb5-0d6e24fbb8e2",
+        "title": "Discover potential clients"
+      }
+    },
+    {
+      "id": "6947ff87-4532-49d7-abbc-bf631b0ab13d",
+      "type": "task.routed",
+      "timestamp": "2026-08-14T14:34:25.487Z",
+      "payload": {
+        "taskId": "be4aaf48-b663-446b-8fb5-0d6e24fbb8e2",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "4872c2fc-2376-4a39-92ac-b401ed949ed9",
+      "type": "agent.started",
+      "timestamp": "2026-08-14T14:34:25.487Z",
+      "payload": {
+        "taskId": "be4aaf48-b663-446b-8fb5-0d6e24fbb8e2",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "f2645745-07fc-4c26-a42a-21e9dbcbb106",
+      "type": "task.completed",
+      "timestamp": "2026-08-14T14:34:25.603Z",
+      "payload": {
+        "taskId": "be4aaf48-b663-446b-8fb5-0d6e24fbb8e2",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "d4876761-84dd-401a-b890-d44a135f7289",
+      "type": "task.created",
+      "timestamp": "2026-08-14T14:34:25.604Z",
+      "payload": {
+        "taskId": "ef01620f-2b9b-4509-94ad-f417e924ccfb",
+        "title": "Qualify prospect 6cf78174-0cac-425d-a75b-87bea639c351"
+      }
+    },
+    {
+      "id": "0669447b-70f3-42a7-b078-40ee30ac6876",
+      "type": "task.routed",
+      "timestamp": "2026-08-14T14:34:25.605Z",
+      "payload": {
+        "taskId": "ef01620f-2b9b-4509-94ad-f417e924ccfb",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "e7203ecd-3980-476b-b040-20fefa3a2062",
+      "type": "agent.started",
+      "timestamp": "2026-08-14T14:34:25.605Z",
+      "payload": {
+        "taskId": "ef01620f-2b9b-4509-94ad-f417e924ccfb",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "5e6951e9-cad4-4778-b434-464ba8044ccb",
+      "type": "task.completed",
+      "timestamp": "2026-08-14T14:34:25.606Z",
+      "payload": {
+        "taskId": "ef01620f-2b9b-4509-94ad-f417e924ccfb",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "a525bb39-f9ad-42de-a928-0a0ded78cffc",
+      "type": "task.created",
+      "timestamp": "2026-08-14T14:42:29.760Z",
+      "payload": {
+        "taskId": "7f30c2ce-77ef-42f6-8256-0df8f8655265",
+        "title": "Discover potential clients"
+      }
+    },
+    {
+      "id": "d08080f0-0b33-4584-a0a8-5cae4e411da9",
+      "type": "task.routed",
+      "timestamp": "2026-08-14T14:42:29.763Z",
+      "payload": {
+        "taskId": "7f30c2ce-77ef-42f6-8256-0df8f8655265",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "67ab1cd2-671f-430f-8b22-c212552de73c",
+      "type": "agent.started",
+      "timestamp": "2026-08-14T14:42:29.764Z",
+      "payload": {
+        "taskId": "7f30c2ce-77ef-42f6-8256-0df8f8655265",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "13741bf1-327e-4f2c-9d8d-2274d13a83d0",
+      "type": "task.completed",
+      "timestamp": "2026-08-14T14:42:29.861Z",
+      "payload": {
+        "taskId": "7f30c2ce-77ef-42f6-8256-0df8f8655265",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "da160329-1513-4eb5-b35f-5dd6f39839d8",
+      "type": "task.created",
+      "timestamp": "2026-08-14T14:42:29.863Z",
+      "payload": {
+        "taskId": "1a4addae-0ec3-4977-92cd-32e77c25bd7b",
+        "title": "Qualify prospect b08cb725-2563-4f48-9dc0-609e145bec74"
+      }
+    },
+    {
+      "id": "1ab2ab21-7bf3-4bb1-b47b-35ba93170b55",
+      "type": "task.routed",
+      "timestamp": "2026-08-14T14:42:29.863Z",
+      "payload": {
+        "taskId": "1a4addae-0ec3-4977-92cd-32e77c25bd7b",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "636a119e-6f4a-46c0-89d7-92b387a00960",
+      "type": "agent.started",
+      "timestamp": "2026-08-14T14:42:29.864Z",
+      "payload": {
+        "taskId": "1a4addae-0ec3-4977-92cd-32e77c25bd7b",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "e3273153-3499-47e4-87c0-72135a9c5ce9",
+      "type": "task.completed",
+      "timestamp": "2026-08-14T14:42:29.864Z",
+      "payload": {
+        "taskId": "1a4addae-0ec3-4977-92cd-32e77c25bd7b",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "2bf67b6c-d5d0-4e22-b710-c5f543068849",
+      "type": "task.created",
+      "timestamp": "2026-08-14T14:48:33.211Z",
+      "payload": {
+        "taskId": "91571096-f3cd-4301-87a3-cfff845de374",
+        "title": "Discover potential clients"
+      }
+    },
+    {
+      "id": "4793fe16-ae8f-4781-9fdf-e674a1fbf0be",
+      "type": "task.routed",
+      "timestamp": "2026-08-14T14:48:33.213Z",
+      "payload": {
+        "taskId": "91571096-f3cd-4301-87a3-cfff845de374",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "beec2cd0-a63e-4da1-9e30-3f483125c51d",
+      "type": "agent.started",
+      "timestamp": "2026-08-14T14:48:33.214Z",
+      "payload": {
+        "taskId": "91571096-f3cd-4301-87a3-cfff845de374",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "a40c7c71-f298-4191-9ea8-874f5cbe8cc1",
+      "type": "task.completed",
+      "timestamp": "2026-08-14T14:48:33.307Z",
+      "payload": {
+        "taskId": "91571096-f3cd-4301-87a3-cfff845de374",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "7d3fd425-fd2e-472f-931b-731370501fe6",
+      "type": "task.created",
+      "timestamp": "2026-08-14T14:48:33.309Z",
+      "payload": {
+        "taskId": "51493905-4237-4306-915e-386cab7d7d5d",
+        "title": "Qualify prospect d4c29c3b-f80e-4da9-b9e7-607eba85ebfe"
+      }
+    },
+    {
+      "id": "d6ddfa70-6f26-486d-be01-405ef272a79c",
+      "type": "task.routed",
+      "timestamp": "2026-08-14T14:48:33.320Z",
+      "payload": {
+        "taskId": "51493905-4237-4306-915e-386cab7d7d5d",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "e11b11ff-8b0b-4a07-9fc1-3ea111d33ea7",
+      "type": "agent.started",
+      "timestamp": "2026-08-14T14:48:33.320Z",
+      "payload": {
+        "taskId": "51493905-4237-4306-915e-386cab7d7d5d",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "f3228cf7-8ac4-40f3-b60b-b59152b40106",
+      "type": "task.completed",
+      "timestamp": "2026-08-14T14:48:33.321Z",
+      "payload": {
+        "taskId": "51493905-4237-4306-915e-386cab7d7d5d",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "e882cad4-12d9-4f87-b641-2691b230a635",
+      "type": "task.created",
+      "timestamp": "2026-08-14T14:55:48.807Z",
+      "payload": {
+        "taskId": "56a157e2-b491-4a70-9722-a7d473c9bf63",
+        "title": "Discover potential clients"
+      }
+    },
+    {
+      "id": "90fd1900-303c-4d19-926c-c8072c159d28",
+      "type": "task.routed",
+      "timestamp": "2026-08-14T14:55:48.809Z",
+      "payload": {
+        "taskId": "56a157e2-b491-4a70-9722-a7d473c9bf63",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "fe72752f-13e9-4aa7-bff2-1cf06ee5a2d9",
+      "type": "agent.started",
+      "timestamp": "2026-08-14T14:55:48.809Z",
+      "payload": {
+        "taskId": "56a157e2-b491-4a70-9722-a7d473c9bf63",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "7ca6be93-3fc6-48ae-9e90-ea8d32b044fd",
+      "type": "task.completed",
+      "timestamp": "2026-08-14T14:55:48.956Z",
+      "payload": {
+        "taskId": "56a157e2-b491-4a70-9722-a7d473c9bf63",
+        "agentId": "prospector"
+      }
+    },
+    {
+      "id": "3e3e5bd7-8547-43a5-b13c-df7b45da9d91",
+      "type": "task.created",
+      "timestamp": "2026-08-14T14:55:48.957Z",
+      "payload": {
+        "taskId": "e933f5fc-3401-4f6b-acad-b4386474524d",
+        "title": "Qualify prospect 57cf6f90-af4e-43e6-b216-b41eeec3136f"
+      }
+    },
+    {
+      "id": "2c0ab5de-1575-459e-85e1-5440d8501cec",
+      "type": "task.routed",
+      "timestamp": "2026-08-14T14:55:48.959Z",
+      "payload": {
+        "taskId": "e933f5fc-3401-4f6b-acad-b4386474524d",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "52196bf6-9171-4b50-b436-34c5ac5885d0",
+      "type": "agent.started",
+      "timestamp": "2026-08-14T14:55:48.959Z",
+      "payload": {
+        "taskId": "e933f5fc-3401-4f6b-acad-b4386474524d",
+        "agentId": "analyst"
+      }
+    },
+    {
+      "id": "26a59bba-b7b6-4c2b-8a26-2eb7121d55b4",
+      "type": "task.completed",
+      "timestamp": "2026-08-14T14:55:48.960Z",
+      "payload": {
+        "taskId": "e933f5fc-3401-4f6b-acad-b4386474524d",
+        "agentId": "analyst"
+      }
+    }
+  ]
+}
