@@ -56,19 +56,27 @@ export class FallbackWebSearchProvider implements WebSearchProvider {
       return !state || state.unavailableUntil <= now;
     });
 
-    // If every provider is cooling down, make one controlled attempt against
-    // the provider whose cooldown expires first instead of failing blindly.
     const candidates = available.length
       ? available
-      : [...this.providers].sort(
-          (a, b) =>
-            (this.health.get(a.name)?.unavailableUntil ?? 0) -
-            (this.health.get(b.name)?.unavailableUntil ?? 0),
-        ).slice(0, 1);
+      : [...this.providers]
+          .sort(
+            (a, b) =>
+              (this.health.get(a.name)?.unavailableUntil ?? 0) -
+              (this.health.get(b.name)?.unavailableUntil ?? 0),
+          )
+          .slice(0, 1);
 
     for (const factory of candidates) {
       try {
         const response = await factory.create().search(query, options);
+
+        // A reachable search endpoint that returns zero results is not useful
+        // for discovery. Try the next provider rather than letting an empty
+        // response mask healthy alternatives.
+        if (response.results.length === 0) {
+          failures.push(`${factory.name}: returned no results`);
+          continue;
+        }
 
         this.health.delete(factory.name);
 
@@ -93,7 +101,7 @@ export class FallbackWebSearchProvider implements WebSearchProvider {
     const healthSummary = this.providers
       .map((factory) => {
         const state = this.health.get(factory.name);
-        if (!state) return `${factory.name}: healthy`;
+        if (!state) return `${factory.name}: available`;
         const retryIn = Math.max(0, state.unavailableUntil - Date.now());
         return `${factory.name}: retry in ${Math.ceil(retryIn / 1000)}s`;
       })
