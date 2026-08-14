@@ -110,6 +110,15 @@ export class AtlasCore {
     return structuredClone(task);
   }
 
+  async runPendingTasks(limit = 10): Promise<AtlasTask[]> {
+    const { TaskScheduler } = await import("./scheduler");
+    const scheduler = new TaskScheduler(this, {
+      maxTasksPerCycle: limit,
+    });
+
+    return scheduler.runCycle();
+  }
+
   emit(
     type: string,
     payload: Record<string, unknown> = {},
@@ -122,6 +131,7 @@ export class AtlasCore {
     };
 
     this.state.events.push(event);
+    this.persist();
 
     return structuredClone(event);
   }
