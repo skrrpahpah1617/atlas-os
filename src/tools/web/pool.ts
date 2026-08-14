@@ -1,6 +1,9 @@
-import { searchDuckDuckGo } from "./duckduckgo";
-import { searchSearXNG } from "./searxng";
-import type { SearchProvider, SearchResult } from "./types";
+import type { WebSearchProvider, WebSearchResponse } from "./types";
+
+export interface WebSearchProviderFactory {
+  name: string;
+  create: () => WebSearchProvider;
+}
 
 interface ProviderState {
   failures: number;
@@ -11,71 +14,76 @@ const providerState = new Map<string, ProviderState>();
 const COOLDOWN_BASE_MS = 5_000;
 const COOLDOWN_MAX_MS = 5 * 60_000;
 
-function getState(provider: SearchProvider): ProviderState {
-  const current = providerState.get(provider.name) ?? { failures: 0, cooldownUntil: 0 };
-  providerState.set(provider.name, current);
-  return current;
+function getState(name: string): ProviderState {
+  const state = providerState.get(name) ?? { failures: 0, cooldownUntil: 0 };
+  providerState.set(name, state);
+  return state;
 }
 
-function markFailure(provider: SearchProvider): void {
-  const state = getState(provider);
+function markFailure(name: string): void {
+  const state = getState(name);
   state.failures += 1;
-  const delay = Math.min(
+  state.cooldownUntil = Date.now() + Math.min(
     COOLDOWN_MAX_MS,
     COOLDOWN_BASE_MS * 2 ** Math.max(0, state.failures - 1),
   );
-  state.cooldownUntil = Date.now() + delay;
 }
 
-function markSuccess(provider: SearchProvider): void {
-  const state = getState(provider);
-  state.failures = 0;
-  state.cooldownUntil = 0;
+function markSuccess(name: string): void {
+  providerState.set(name, { failures: 0, cooldownUntil: 0 });
 }
 
-function isAvailable(provider: SearchProvider): boolean {
-  return getState(provider).cooldownUntil <= Date.now();
+function isAvailable(name: string): boolean {
+  return getState(name).cooldownUntil <= Date.now();
 }
 
-export async function searchWithPool(
-  query: string,
-  options: {
-    providers?: SearchProvider[];
-    maxResults?: number;
-    maxAttemptsPerProvider?: number;
-  } = {},
-): Promise<SearchResult[]> {
-  const providers = options.providers ?? [
-    { name: "duckduckgo", search: searchDuckDuckGo },
-    { name: "searxng", search: searchSearXNG },
-  ];
-  const maxResults = options.maxResults ?? 10;
-  const attempts = Math.max(1, options.maxAttemptsPerProvider ?? 1);
-  const results: SearchResult[] = [];
-  const seen = new Set<string>();
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
-  for (const provider of providers) {
-    if (!isAvailable(provider)) continue;
+export class FallbackWebSearchProvider implements WebSearchProvider {
+  constructor(private readonly factories: WebSearchProviderFactory[]) {}
 
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
+  async search(
+    query: string,
+    options: { limit?: number; language?: string } = {},
+  ): Promise<WebSearchResponse> {
+    const errors: string[] = [];
+
+    for (const factory of this.factories) {
+      if (!isAvailable(factory.name)) {
+        continue;
+      }
+
       try {
-        const providerResults = await provider.search(query);
-        markSuccess(provider);
+        const provider = factory.create();
+        const response = await provider.search(query, options);
 
-        for (const result of providerResults) {
-          const key = result.url.trim().toLowerCase();
-          if (!key || seen.has(key)) continue;
-          seen.add(key);
-          results.push(result);
-          if (results.length >= maxResults) return results;
+        if (response.results.length > 0) {
+          markSuccess(factory.name);
+          return response;
         }
-        break;
-      } catch {
-        markFailure(provider);
-        if (attempt + 1 >= attempts) break;
+
+        // An available provider returning no results is not a failure, but we
+        // continue so another provider can still satisfy the query.
+        markSuccess(factory.name);
+      } catch (error) {
+        const message = errorMessage(error);
+        errors.push(`${factory.name}: ${message}`);
+        markFailure(factory.name);
       }
     }
-  }
 
-  return results;
+    if (errors.length > 0) {
+      throw new Error(
+        `All web search providers failed for query ${JSON.stringify(query)}: ${errors.join(" | ")}`,
+      );
+    }
+
+    return {
+      query,
+      results: [],
+      source: "fallback",
+    };
+  }
 }
