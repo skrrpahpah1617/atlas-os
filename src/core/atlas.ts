@@ -1,10 +1,12 @@
 import type {
   AtlasEvent,
+  AtlasMission,
   AtlasState,
   AtlasTask,
   AtlasTaskKind,
   AtlasAgentId,
   TaskPriority,
+  MissionStatus,
 } from "./types";
 import { TaskEngine } from "./task-engine";
 import { loadState, saveState } from "../data/store";
@@ -16,6 +18,7 @@ export class AtlasCore {
 
   constructor() {
     this.state = loadState();
+    this.state.missions ??= [];
     this.taskEngine = new TaskEngine(this.state);
   }
 
@@ -28,11 +31,66 @@ export class AtlasCore {
     this.persist();
   }
 
+  createMission(
+    title: string,
+    objective: string,
+    options: {
+      constraints?: string[];
+      successCriteria?: string[];
+      priority?: TaskPriority;
+    } = {},
+  ): AtlasMission {
+    const normalizedTitle = title.trim();
+    const normalizedObjective = objective.trim();
+
+    if (!normalizedTitle || !normalizedObjective) {
+      throw new Error("Mission title and objective are required");
+    }
+
+    const now = new Date().toISOString();
+    const mission: AtlasMission = {
+      id: crypto.randomUUID(),
+      title: normalizedTitle,
+      objective: normalizedObjective,
+      constraints: options.constraints ?? [],
+      successCriteria: options.successCriteria ?? [],
+      priority: options.priority ?? "medium",
+      status: "planned",
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.state.missions!.push(mission);
+    this.emit("mission.created", {
+      missionId: mission.id,
+      title: mission.title,
+    });
+    this.persist();
+
+    return structuredClone(mission);
+  }
+
+  updateMissionStatus(id: string, status: MissionStatus): AtlasMission | null {
+    const mission = this.state.missions?.find((item) => item.id === id);
+    if (!mission) return null;
+
+    mission.status = status;
+    mission.updatedAt = new Date().toISOString();
+    this.emit("mission.status_changed", {
+      missionId: id,
+      status,
+    });
+    this.persist();
+
+    return structuredClone(mission);
+  }
+
   createTask(
     title: string,
     description = "",
     priority: TaskPriority = "medium",
     options: {
+      missionId?: string;
       kind?: AtlasTaskKind;
       assignedAgent?: AtlasAgentId;
       input?: Record<string, unknown>;
@@ -42,10 +100,15 @@ export class AtlasCore {
       throw new Error(`Task limit reached: ${ATLAS_CONFIG.limits.maxTasks}`);
     }
 
+    if (options.missionId && !this.state.missions?.some((item) => item.id === options.missionId)) {
+      throw new Error(`Mission not found: ${options.missionId}`);
+    }
+
     const now = new Date().toISOString();
 
     const task: AtlasTask = {
       id: crypto.randomUUID(),
+      missionId: options.missionId,
       title,
       description,
       priority,
@@ -61,6 +124,7 @@ export class AtlasCore {
 
     this.emit("task.created", {
       taskId: task.id,
+      missionId: task.missionId,
       title: task.title,
     });
 
