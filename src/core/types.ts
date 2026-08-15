@@ -58,6 +58,8 @@ export interface AtlasTask {
   attempts?: number;
   maxAttempts?: number;
   nextAttemptAt?: string;
+  leaseOwner?: string;
+  leaseExpiresAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -71,6 +73,8 @@ export interface AtlasEvent {
 
 export interface AtlasState {
   status: AtlasStatus;
+  schemaVersion?: number;
+  revision?: number;
   missions?: AtlasMission[];
   tasks: AtlasTask[];
   events: AtlasEvent[];
