@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { verifyTaskResult } from "../core/verifier";
 import { TaskScheduler } from "../core/scheduler";
 import type { AtlasTask } from "../core/types";
+import type { AtlasCore } from "../core/atlas";
 
 function task(overrides: Partial<AtlasTask> = {}): AtlasTask {
   const now = new Date().toISOString();
@@ -57,7 +58,7 @@ const core = {
     ...candidate,
     status: "completed" as const,
   }),
-};
+} as unknown as AtlasCore;
 
 const scheduler = new TaskScheduler(core, { maxTasksPerCycle: 2 });
 const scheduled = await scheduler.runCycle();
