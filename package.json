@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/tests/core.test.ts",
+    "test": "tsx src/tests/core.test.ts && tsx src/tests/discovery.test.ts",
+    "test:core": "tsx src/tests/core.test.ts",
+    "test:discovery": "tsx src/tests/discovery.test.ts",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
