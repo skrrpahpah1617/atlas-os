@@ -7,6 +7,9 @@ export const ATLAS_CONFIG = {
   limits: {
     maxTasks: 1000,
     maxEvents: 5000,
+    defaultTaskTimeoutMs: 30_000,
+    defaultMaxTaskAttempts: 3,
+    retryBaseDelayMs: 1_000,
   },
 
   features: {
