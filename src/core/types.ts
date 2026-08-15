@@ -68,7 +68,7 @@ export interface AtlasEvent {
 
 export interface AtlasState {
   status: AtlasStatus;
-  missions: AtlasMission[];
+  missions?: AtlasMission[];
   tasks: AtlasTask[];
   events: AtlasEvent[];
 }
