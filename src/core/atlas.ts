@@ -138,18 +138,63 @@ export class AtlasCore {
     return structuredClone(task);
   }
 
-  async executeTask(task: AtlasTask): Promise<AtlasTask> {
+  claimTask(
+    id: string,
+    workerId: string,
+    leaseMs = ATLAS_CONFIG.limits.defaultTaskLeaseMs,
+  ): AtlasTask | null {
+    const normalizedWorkerId = workerId.trim();
+    if (!normalizedWorkerId) throw new Error("Worker ID is required");
+
+    const duration = Math.max(1_000, leaseMs);
+    const task = this.state.tasks.find((item) => item.id === id);
+    if (!task) return null;
+
+    const now = Date.now();
+    const leaseExpiresAt = task.leaseExpiresAt ? Date.parse(task.leaseExpiresAt) : 0;
+    const leaseActive = Boolean(task.leaseOwner && leaseExpiresAt > now);
+
+    if (task.status !== "pending" || (leaseActive && task.leaseOwner !== normalizedWorkerId)) {
+      return null;
+    }
+
+    task.leaseOwner = normalizedWorkerId;
+    task.leaseExpiresAt = new Date(now + duration).toISOString();
+    task.updatedAt = new Date(now).toISOString();
+
+    this.emit("task.claimed", {
+      taskId: task.id,
+      workerId: normalizedWorkerId,
+      leaseExpiresAt: task.leaseExpiresAt,
+    });
+    this.persist();
+
+    return structuredClone(task);
+  }
+
+  async executeTask(task: AtlasTask, workerId?: string): Promise<AtlasTask> {
     const storedTask = this.state.tasks.find((item) => item.id === task.id);
 
     if (!storedTask) {
       throw new Error(`Task not found: ${task.id}`);
     }
 
-    await this.taskEngine.execute(storedTask);
+    if (storedTask.leaseOwner) {
+      const leaseExpiresAt = storedTask.leaseExpiresAt ? Date.parse(storedTask.leaseExpiresAt) : 0;
+      if (!workerId || storedTask.leaseOwner !== workerId || leaseExpiresAt <= Date.now()) {
+        throw new Error(`Task lease is not valid for execution: ${task.id}`);
+      }
+    }
 
-    this.persist();
-
-    return structuredClone(storedTask);
+    try {
+      await this.taskEngine.execute(storedTask);
+      return structuredClone(storedTask);
+    } finally {
+      storedTask.leaseOwner = undefined;
+      storedTask.leaseExpiresAt = undefined;
+      storedTask.updatedAt = new Date().toISOString();
+      this.persist();
+    }
   }
 
   updateTask(
