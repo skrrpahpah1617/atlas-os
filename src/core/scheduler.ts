@@ -21,9 +21,14 @@ export class TaskScheduler {
   async runCycle(): Promise<AtlasTask[]> {
     const state: AtlasState = this.core.getState();
     const limit = Math.max(1, this.options.maxTasksPerCycle ?? 10);
+    const now = Date.now();
 
     const pending = state.tasks
-      .filter((task) => task.status === "pending")
+      .filter((task) => {
+        if (task.status !== "pending") return false;
+        if (!task.nextAttemptAt) return true;
+        return Date.parse(task.nextAttemptAt) <= now;
+      })
       .sort((a, b) => {
         const priority = priorityRank[b.priority] - priorityRank[a.priority];
         if (priority !== 0) return priority;
@@ -35,10 +40,11 @@ export class TaskScheduler {
 
     for (const task of pending) {
       try {
-        completed.push(await this.core.executeTask(task));
+        const result = await this.core.executeTask(task);
+        if (result.status === "completed") completed.push(result);
       } catch {
-        // TaskEngine records the failure. Continue the cycle so one failed
-        // task cannot block unrelated work.
+        // TaskEngine records terminal failures and schedules bounded retries.
+        // Continue the cycle so one task cannot block unrelated work.
       }
     }
 
