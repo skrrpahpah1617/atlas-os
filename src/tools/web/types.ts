@@ -10,12 +10,15 @@ export interface WebSearchResponse {
   source: string;
 }
 
+export interface WebSearchOptions {
+  limit?: number;
+  language?: string;
+  timeoutMs?: number;
+}
+
 export interface WebSearchProvider {
   search(
     query: string,
-    options?: {
-      limit?: number;
-      language?: string;
-    },
+    options?: WebSearchOptions,
   ): Promise<WebSearchResponse>;
 }
