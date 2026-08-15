@@ -55,6 +55,9 @@ export interface AtlasTask {
   status: TaskStatus;
   input?: Record<string, unknown>;
   result?: Record<string, unknown>;
+  attempts?: number;
+  maxAttempts?: number;
+  nextAttemptAt?: string;
   createdAt: string;
   updatedAt: string;
 }
