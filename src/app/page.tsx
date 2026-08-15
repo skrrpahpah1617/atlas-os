@@ -46,7 +46,6 @@ export default function Home() {
   const running = tasks.filter((task) => task.status === "running").length;
   const completed = tasks.filter((task) => task.status === "completed").length;
   const pending = tasks.filter((task) => task.status === "pending").length;
-  const failed = tasks.filter((task) => task.status === "failed").length;
 
   return (
     <main className="min-h-screen bg-black text-white font-mono">
