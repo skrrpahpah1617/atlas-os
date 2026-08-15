@@ -102,7 +102,7 @@ export const prospectorAgent: AtlasAgent = {
         discoveryError,
         summary: discoveryError
           ? "Discovery could not reach any configured web search provider. No prospects were created."
-          : "No discovery candidates were supplied and no discovery provider is configured.",
+          : "No discovery candidates were supplied and no discovery provider returned usable candidates.",
         completedAt: new Date().toISOString(),
       };
 
@@ -111,6 +111,7 @@ export const prospectorAgent: AtlasAgent = {
     }
 
     const prospects: Prospect[] = [];
+    const processingErrors: string[] = [];
 
     for (const candidate of candidates) {
       try {
@@ -148,6 +149,8 @@ export const prospectorAgent: AtlasAgent = {
           `[prospector] Prospect created: ${saved.companyName}`,
         );
       } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        processingErrors.push(`${candidate.url}: ${message}`);
         console.error(
           `[prospector] Failed to process ${candidate.url}:`,
           error,
@@ -155,14 +158,19 @@ export const prospectorAgent: AtlasAgent = {
       }
     }
 
+    const degraded = processingErrors.length > 0 || prospects.length < candidates.length;
+
     task.result = {
       agent: "prospector",
       status: "completed",
       objective: task.title,
       prospectsFound: prospects.length,
       prospects,
-      degraded: false,
-      summary: `Processed ${candidates.length} candidate URLs and created ${prospects.length} prospect records.`,
+      degraded,
+      processingErrors,
+      summary: degraded
+        ? `Processed ${candidates.length} candidate URLs but only created ${prospects.length} prospect records; verification is required before treating this mission step as successful.`
+        : `Processed ${candidates.length} candidate URLs and created ${prospects.length} prospect records.`,
       completedAt: new Date().toISOString(),
     };
 
