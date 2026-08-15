@@ -2,11 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AtlasState } from "../core/types";
 
+const STATE_SCHEMA_VERSION = 1;
+const LOCK_TIMEOUT_MS = 5_000;
+const STALE_LOCK_MS = 30_000;
 const dataDirectory = path.join(process.cwd(), "data");
 const stateFile = path.join(dataDirectory, "atlas-state.json");
+const lockFile = `${stateFile}.lock`;
 
 const defaultState: AtlasState = {
   status: "idle",
+  schemaVersion: STATE_SCHEMA_VERSION,
+  revision: 0,
+  missions: [],
   tasks: [],
   events: [],
 };
@@ -15,6 +22,15 @@ function ensureDataDirectory(): void {
   if (!fs.existsSync(dataDirectory)) {
     fs.mkdirSync(dataDirectory, { recursive: true });
   }
+}
+
+function normalizeState(parsed: AtlasState): AtlasState {
+  return {
+    ...structuredClone(parsed),
+    schemaVersion: parsed.schemaVersion ?? STATE_SCHEMA_VERSION,
+    revision: parsed.revision ?? 0,
+    missions: parsed.missions ?? [],
+  };
 }
 
 export function loadState(): AtlasState {
@@ -28,58 +44,121 @@ export function loadState(): AtlasState {
     const raw = fs.readFileSync(stateFile, "utf-8");
     const parsed = JSON.parse(raw) as AtlasState;
 
-    if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.events)) {
+    if (
+      !parsed ||
+      !["idle", "running", "error"].includes(parsed.status) ||
+      !Array.isArray(parsed.tasks) ||
+      !Array.isArray(parsed.events)
+    ) {
       return structuredClone(defaultState);
     }
 
-    return structuredClone(parsed);
+    return normalizeState(parsed);
   } catch {
     return structuredClone(defaultState);
   }
 }
 
+function acquireLock(): number {
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+
+  while (Date.now() < deadline) {
+    try {
+      return fs.openSync(lockFile, "wx");
+    } catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "EEXIST") {
+        throw error;
+      }
+
+      try {
+        const age = Date.now() - fs.statSync(lockFile).mtimeMs;
+        if (age > STALE_LOCK_MS) {
+          fs.unlinkSync(lockFile);
+          continue;
+        }
+      } catch {
+        continue;
+      }
+
+      const waitBuffer = new SharedArrayBuffer(4);
+      Atomics.wait(new Int32Array(waitBuffer), 0, 0, 10);
+    }
+  }
+
+  throw new Error(`Timed out acquiring ATLAS state lock after ${LOCK_TIMEOUT_MS}ms`);
+}
+
+function releaseLock(lockHandle: number): void {
+  try {
+    fs.closeSync(lockHandle);
+  } finally {
+    try {
+      fs.unlinkSync(lockFile);
+    } catch {
+      // Best-effort cleanup when the lock has already been recovered.
+    }
+  }
+}
+
 export function saveState(nextState: AtlasState): void {
   ensureDataDirectory();
-
-  const serialized = JSON.stringify(nextState, null, 2);
+  const lockHandle = acquireLock();
   const tempStateFile = path.join(
     dataDirectory,
     `atlas-state.${process.pid}.${crypto.randomUUID()}.tmp`,
   );
 
   try {
-    fs.writeFileSync(tempStateFile, serialized, "utf-8");
+    const currentState = loadState();
+    const expectedRevision = nextState.revision ?? 0;
+    const currentRevision = currentState.revision ?? 0;
+
+    if (expectedRevision !== currentRevision) {
+      throw new Error(
+        `ATLAS state revision conflict: expected ${expectedRevision}, current ${currentRevision}`,
+      );
+    }
+
+    nextState.schemaVersion = STATE_SCHEMA_VERSION;
+    nextState.revision = currentRevision + 1;
+
+    fs.writeFileSync(tempStateFile, JSON.stringify(nextState, null, 2), "utf-8");
     fs.renameSync(tempStateFile, stateFile);
   } finally {
     try {
       if (fs.existsSync(tempStateFile)) {
         fs.unlinkSync(tempStateFile);
       }
-    } catch {
-      // Best-effort cleanup; the committed state is already intact.
+    } finally {
+      releaseLock(lockHandle);
     }
   }
 }
 
 export function clearState(): void {
   ensureDataDirectory();
-
-  const serialized = JSON.stringify(defaultState, null, 2);
+  const lockHandle = acquireLock();
   const tempStateFile = path.join(
     dataDirectory,
     `atlas-state.${process.pid}.${crypto.randomUUID()}.tmp`,
   );
 
   try {
-    fs.writeFileSync(tempStateFile, serialized, "utf-8");
+    const currentState = loadState();
+    const nextState: AtlasState = {
+      ...structuredClone(defaultState),
+      revision: (currentState.revision ?? 0) + 1,
+    };
+
+    fs.writeFileSync(tempStateFile, JSON.stringify(nextState, null, 2), "utf-8");
     fs.renameSync(tempStateFile, stateFile);
   } finally {
     try {
       if (fs.existsSync(tempStateFile)) {
         fs.unlinkSync(tempStateFile);
       }
-    } catch {
-      // Best-effort cleanup; the committed state is already intact.
+    } finally {
+      releaseLock(lockHandle);
     }
   }
 }
