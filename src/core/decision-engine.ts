@@ -78,6 +78,7 @@ export function createFollowUpTask(
 
   return {
     id: crypto.randomUUID(),
+    missionId: sourceTask.missionId,
     title: plan.title,
     description: plan.description,
     priority: plan.priority,
