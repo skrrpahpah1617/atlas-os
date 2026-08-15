@@ -42,19 +42,13 @@ export class TaskEngine {
         throw new Error(`Task result verification failed: ${verification.reason}`);
       }
 
-      task.status = "completed";
-      task.updatedAt = new Date().toISOString();
-
-      this.emit("task.completed", { taskId: task.id, agentId });
-      logger.info("Task completed", { taskId: task.id, agentId });
-
       const followUpPlan = planFollowUp(task.result);
       if (followUpPlan) {
-        const followUpTask = createFollowUpTask(task, followUpPlan);
         if (this.state.tasks.length >= ATLAS_CONFIG.limits.maxTasks) {
           throw new Error(`Task limit reached: ${ATLAS_CONFIG.limits.maxTasks}`);
         }
 
+        const followUpTask = createFollowUpTask(task, followUpPlan);
         this.state.tasks.push(followUpTask);
         this.emit("task.followup_created", {
           sourceTaskId: task.id,
@@ -69,6 +63,10 @@ export class TaskEngine {
         });
       }
 
+      task.status = "completed";
+      task.updatedAt = new Date().toISOString();
+      this.emit("task.completed", { taskId: task.id, agentId });
+      logger.info("Task completed", { taskId: task.id, agentId });
       this.state.status = "idle";
     } catch (error) {
       task.status = "failed";
