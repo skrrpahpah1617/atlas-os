@@ -38,9 +38,17 @@ async function runCoreTests(): Promise<void> {
   assert.equal(
     verifyTaskResult(
       task({
+        result: { status: "completed", summary: "Degraded result", degraded: true },
+      }).ok,
+    false,
+    "degraded agent results must never pass verification",
+  );
+
+  assert.equal(
+    verifyTaskResult(
+      task({
         result: { status: "failed", summary: "Not successful" },
-      }),
-    ).ok,
+      }).ok,
     false,
     "failed agent results must never pass verification",
   );
