@@ -10,11 +10,28 @@ export class TaskEngine {
   constructor(private state: AtlasState) {}
 
   async execute(task: AtlasTask): Promise<void> {
+    if (task.status !== "pending") {
+      throw new Error(`Task is not executable from status: ${task.status}`);
+    }
+
+    const now = Date.now();
+    if (task.nextAttemptAt && Date.parse(task.nextAttemptAt) > now) {
+      throw new Error(`Task is waiting for retry until ${task.nextAttemptAt}`);
+    }
+
     task.status = "running";
     task.updatedAt = new Date().toISOString();
+    task.attempts = (task.attempts ?? 0) + 1;
+    task.maxAttempts = Math.max(1, task.maxAttempts ?? ATLAS_CONFIG.limits.defaultMaxTaskAttempts);
+    task.nextAttemptAt = undefined;
     this.state.status = "running";
 
-    logger.info("Task started", { taskId: task.id, title: task.title });
+    logger.info("Task started", {
+      taskId: task.id,
+      title: task.title,
+      attempt: task.attempts,
+      maxAttempts: task.maxAttempts,
+    });
 
     try {
       const agentId = task.assignedAgent ?? routeTask(task);
@@ -30,7 +47,11 @@ export class TaskEngine {
       this.emit("agent.started", { taskId: task.id, agentId });
       logger.info("Agent started", { taskId: task.id, agentId });
 
-      await agent.run(task);
+      await this.withTimeout(
+        agent.run(task),
+        ATLAS_CONFIG.limits.defaultTaskTimeoutMs,
+        `Agent ${agentId} timed out after ${ATLAS_CONFIG.limits.defaultTaskTimeoutMs}ms`,
+      );
 
       const verification = verifyTaskResult(task);
       if (!verification.ok) {
@@ -65,18 +86,76 @@ export class TaskEngine {
 
       task.status = "completed";
       task.updatedAt = new Date().toISOString();
-      this.emit("task.completed", { taskId: task.id, agentId });
+      this.emit("task.completed", {
+        taskId: task.id,
+        agentId,
+        attempts: task.attempts,
+      });
       logger.info("Task completed", { taskId: task.id, agentId });
       this.state.status = "idle";
     } catch (error) {
-      task.status = "failed";
-      task.updatedAt = new Date().toISOString();
       const message = error instanceof Error ? error.message : String(error);
+      const attempts = task.attempts ?? 1;
+      const maxAttempts = task.maxAttempts ?? ATLAS_CONFIG.limits.defaultMaxTaskAttempts;
 
-      this.emit("task.failed", { taskId: task.id, error: message });
-      logger.error("Task failed", { taskId: task.id, error: message });
+      if (attempts < maxAttempts) {
+        const delay = Math.min(
+          ATLAS_CONFIG.limits.retryBaseDelayMs * 2 ** (attempts - 1),
+          60_000,
+        );
+        task.status = "pending";
+        task.nextAttemptAt = new Date(Date.now() + delay).toISOString();
+        task.updatedAt = new Date().toISOString();
+        this.emit("task.retry_scheduled", {
+          taskId: task.id,
+          attempt: attempts,
+          nextAttemptAt: task.nextAttemptAt,
+          delayMs: delay,
+          error: message,
+        });
+        logger.warn("Task retry scheduled", {
+          taskId: task.id,
+          attempt: attempts,
+          maxAttempts,
+          delayMs: delay,
+          error: message,
+        });
+        this.state.status = "idle";
+        return;
+      }
+
+      task.status = "failed";
+      task.nextAttemptAt = undefined;
+      task.updatedAt = new Date().toISOString();
+
+      this.emit("task.failed", {
+        taskId: task.id,
+        error: message,
+        attempts,
+        maxAttempts,
+      });
+      logger.error("Task failed permanently", {
+        taskId: task.id,
+        error: message,
+        attempts,
+        maxAttempts,
+      });
       this.state.status = "error";
       throw error;
+    }
+  }
+
+  private async withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<T>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error(message)), timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
   }
 
