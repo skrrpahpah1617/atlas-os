@@ -65,19 +65,50 @@ async function runCoreTests(): Promise<void> {
       ],
       events: [],
     }),
+    claimTask: (id: string, workerId: string) => {
+      const candidate = ["critical", "high", "low"]
+        .map((taskId) => ({ id: taskId }))
+        .find((item) => item.id === id);
+      return candidate ? task({ id: candidate.id, leaseOwner: workerId }) : null;
+    },
     executeTask: async (candidate: AtlasTask) => ({
       ...candidate,
       status: "completed" as const,
     }),
   } as unknown as AtlasCore;
 
-  const scheduler = new TaskScheduler(core, { maxTasksPerCycle: 2 });
+  const scheduler = new TaskScheduler(core, { maxTasksPerCycle: 2, workerId: "test-worker" });
   const scheduled = await scheduler.runCycle();
   assert.deepEqual(
     scheduled.map((item) => item.id),
     ["critical", "high"],
     "scheduler must honor priority ordering and cycle limits",
   );
+
+  const claimedIds = new Set<string>();
+  const concurrentCore = {
+    getState: () => ({
+      status: "idle" as const,
+      tasks: [task({ id: "shared", priority: "high" })],
+      events: [],
+    }),
+    claimTask: (id: string, workerId: string) => {
+      if (claimedIds.has(id)) return null;
+      claimedIds.add(id);
+      return task({ id, priority: "high", leaseOwner: workerId });
+    },
+    executeTask: async (candidate: AtlasTask) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return { ...candidate, status: "completed" as const };
+    },
+  } as unknown as AtlasCore;
+
+  const [first, second] = await Promise.all([
+    new TaskScheduler(concurrentCore, { workerId: "worker-a" }).runCycle(),
+    new TaskScheduler(concurrentCore, { workerId: "worker-b" }).runCycle(),
+  ]);
+
+  assert.equal(first.length + second.length, 1, "a task lease must prevent duplicate concurrent execution");
 
   console.log("ATLAS core tests passed");
 }
