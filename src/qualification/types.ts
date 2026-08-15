@@ -1,5 +1,3 @@
-import type { Prospect } from "../prospects/types";
-
 export interface QualificationCriteria {
   hasWebsite: boolean;
   hasIdentifiableBusiness: boolean;
