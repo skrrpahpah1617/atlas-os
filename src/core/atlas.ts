@@ -94,8 +94,12 @@ export class AtlasCore {
       kind?: AtlasTaskKind;
       assignedAgent?: AtlasAgentId;
       input?: Record<string, unknown>;
+      maxAttempts?: number;
     } = {},
   ): AtlasTask {
+    const normalizedTitle = title.trim();
+    if (!normalizedTitle) throw new Error("Task title is required");
+
     if (this.state.tasks.length >= ATLAS_CONFIG.limits.maxTasks) {
       throw new Error(`Task limit reached: ${ATLAS_CONFIG.limits.maxTasks}`);
     }
@@ -105,17 +109,18 @@ export class AtlasCore {
     }
 
     const now = new Date().toISOString();
-
     const task: AtlasTask = {
       id: crypto.randomUUID(),
       missionId: options.missionId,
-      title,
+      title: normalizedTitle,
       description,
       priority,
       status: "pending",
       kind: options.kind,
       assignedAgent: options.assignedAgent,
       input: options.input,
+      attempts: 0,
+      maxAttempts: Math.max(1, options.maxAttempts ?? ATLAS_CONFIG.limits.defaultMaxTaskAttempts),
       createdAt: now,
       updatedAt: now,
     };
@@ -134,9 +139,7 @@ export class AtlasCore {
   }
 
   async executeTask(task: AtlasTask): Promise<AtlasTask> {
-    const storedTask = this.state.tasks.find(
-      (item) => item.id === task.id,
-    );
+    const storedTask = this.state.tasks.find((item) => item.id === task.id);
 
     if (!storedTask) {
       throw new Error(`Task not found: ${task.id}`);
