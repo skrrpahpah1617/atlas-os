@@ -39,7 +39,8 @@ async function runCoreTests(): Promise<void> {
     verifyTaskResult(
       task({
         result: { status: "completed", summary: "Degraded result", degraded: true },
-      }).ok,
+      }),
+    ).ok,
     false,
     "degraded agent results must never pass verification",
   );
@@ -48,7 +49,8 @@ async function runCoreTests(): Promise<void> {
     verifyTaskResult(
       task({
         result: { status: "failed", summary: "Not successful" },
-      }).ok,
+      }),
+    ).ok,
     false,
     "failed agent results must never pass verification",
   );
