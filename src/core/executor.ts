@@ -11,6 +11,7 @@ export async function executeTask(
     task.description ?? "",
     task.priority,
     {
+      missionId: task.missionId,
       kind: task.kind,
       assignedAgent: task.assignedAgent,
       input: task.input,
@@ -18,6 +19,7 @@ export async function executeTask(
   );
 
   task.id = created.id;
+  task.missionId = created.missionId;
   task.status = created.status;
   task.createdAt = created.createdAt;
   task.updatedAt = created.updatedAt;
