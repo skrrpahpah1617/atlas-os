@@ -7,6 +7,14 @@ export type TaskStatus =
   | "completed"
   | "failed";
 
+export type MissionStatus =
+  | "planned"
+  | "running"
+  | "blocked"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
 export type AtlasTaskKind =
   | "general"
   | "research"
@@ -24,8 +32,21 @@ export type AtlasAgentId =
   | "analyst"
   | "operator";
 
+export interface AtlasMission {
+  id: string;
+  title: string;
+  objective: string;
+  constraints: string[];
+  successCriteria: string[];
+  priority: TaskPriority;
+  status: MissionStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AtlasTask {
   id: string;
+  missionId?: string;
   title: string;
   description?: string;
   kind?: AtlasTaskKind;
@@ -47,6 +68,7 @@ export interface AtlasEvent {
 
 export interface AtlasState {
   status: AtlasStatus;
+  missions: AtlasMission[];
   tasks: AtlasTask[];
   events: AtlasEvent[];
 }
