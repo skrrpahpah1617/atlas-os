@@ -4,7 +4,6 @@ import type { AtlasState } from "../core/types";
 
 const dataDirectory = path.join(process.cwd(), "data");
 const stateFile = path.join(dataDirectory, "atlas-state.json");
-const tempStateFile = `${stateFile}.tmp`;
 
 const defaultState: AtlasState = {
   status: "idle",
@@ -43,14 +42,44 @@ export function saveState(nextState: AtlasState): void {
   ensureDataDirectory();
 
   const serialized = JSON.stringify(nextState, null, 2);
-  fs.writeFileSync(tempStateFile, serialized, "utf-8");
-  fs.renameSync(tempStateFile, stateFile);
+  const tempStateFile = path.join(
+    dataDirectory,
+    `atlas-state.${process.pid}.${crypto.randomUUID()}.tmp`,
+  );
+
+  try {
+    fs.writeFileSync(tempStateFile, serialized, "utf-8");
+    fs.renameSync(tempStateFile, stateFile);
+  } finally {
+    try {
+      if (fs.existsSync(tempStateFile)) {
+        fs.unlinkSync(tempStateFile);
+      }
+    } catch {
+      // Best-effort cleanup; the committed state is already intact.
+    }
+  }
 }
 
 export function clearState(): void {
   ensureDataDirectory();
 
   const serialized = JSON.stringify(defaultState, null, 2);
-  fs.writeFileSync(tempStateFile, serialized, "utf-8");
-  fs.renameSync(tempStateFile, stateFile);
+  const tempStateFile = path.join(
+    dataDirectory,
+    `atlas-state.${process.pid}.${crypto.randomUUID()}.tmp`,
+  );
+
+  try {
+    fs.writeFileSync(tempStateFile, serialized, "utf-8");
+    fs.renameSync(tempStateFile, stateFile);
+  } finally {
+    try {
+      if (fs.existsSync(tempStateFile)) {
+        fs.unlinkSync(tempStateFile);
+      }
+    } catch {
+      // Best-effort cleanup; the committed state is already intact.
+    }
+  }
 }
