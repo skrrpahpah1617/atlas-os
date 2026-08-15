@@ -22,5 +22,12 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     return { ok: false, reason: "Agent result is missing a non-empty summary." };
   }
 
+  if (task.result.degraded === true) {
+    return {
+      ok: false,
+      reason: "Agent reported degraded execution; a degraded result cannot be treated as verified success.",
+    };
+  }
+
   return { ok: true };
 }
