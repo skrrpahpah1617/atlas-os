@@ -8,6 +8,7 @@ import type {
 } from "./types";
 import { TaskEngine } from "./task-engine";
 import { loadState, saveState } from "../data/store";
+import { ATLAS_CONFIG } from "./config";
 
 export class AtlasCore {
   private state: AtlasState;
@@ -37,6 +38,10 @@ export class AtlasCore {
       input?: Record<string, unknown>;
     } = {},
   ): AtlasTask {
+    if (this.state.tasks.length >= ATLAS_CONFIG.limits.maxTasks) {
+      throw new Error(`Task limit reached: ${ATLAS_CONFIG.limits.maxTasks}`);
+    }
+
     const now = new Date().toISOString();
 
     const task: AtlasTask = {
@@ -131,6 +136,12 @@ export class AtlasCore {
     };
 
     this.state.events.push(event);
+    if (this.state.events.length > ATLAS_CONFIG.limits.maxEvents) {
+      this.state.events.splice(
+        0,
+        this.state.events.length - ATLAS_CONFIG.limits.maxEvents,
+      );
+    }
     this.persist();
 
     return structuredClone(event);
