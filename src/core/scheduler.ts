@@ -1,5 +1,6 @@
 import type { AtlasState, AtlasTask, TaskPriority } from "./types";
 import { AtlasCore } from "./atlas";
+import { ATLAS_CONFIG } from "./config";
 
 const priorityRank: Record<TaskPriority, number> = {
   critical: 4,
@@ -10,13 +11,19 @@ const priorityRank: Record<TaskPriority, number> = {
 
 export interface SchedulerOptions {
   maxTasksPerCycle?: number;
+  workerId?: string;
+  leaseMs?: number;
 }
 
 export class TaskScheduler {
+  private readonly workerId: string;
+
   constructor(
     private readonly core: AtlasCore,
     private readonly options: SchedulerOptions = {},
-  ) {}
+  ) {
+    this.workerId = options.workerId?.trim() || `worker-${crypto.randomUUID()}`;
+  }
 
   async runCycle(): Promise<AtlasTask[]> {
     const state: AtlasState = this.core.getState();
@@ -38,13 +45,20 @@ export class TaskScheduler {
 
     const completed: AtlasTask[] = [];
 
-    for (const task of pending) {
+    for (const candidate of pending) {
+      const claimed = this.core.claimTask(
+        candidate.id,
+        this.workerId,
+        this.options.leaseMs ?? ATLAS_CONFIG.limits.defaultTaskLeaseMs,
+      );
+
+      if (!claimed) continue;
+
       try {
-        const result = await this.core.executeTask(task);
+        const result = await this.core.executeTask(claimed, this.workerId);
         if (result.status === "completed") completed.push(result);
       } catch {
-        // TaskEngine records terminal failures and schedules bounded retries.
-        // Continue the cycle so one task cannot block unrelated work.
+        // TaskEngine records retries/terminal failures. Continue so one task cannot block unrelated work.
       }
     }
 
