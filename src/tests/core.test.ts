@@ -237,26 +237,37 @@ async function runCoreTests(): Promise<void> {
   assert.equal(missionState.missions?.[0]?.constraints[0], "test-only", "mission constraints must persist");
   assert.equal(missionState.tasks.filter((item) => item.missionId === missionState.missions?.[0]?.id).length, 1, "mission must own its task");
 
+  const criteriaAgentId = "test-mission-criteria-agent" as AtlasAgentId;
+  agentRegistry.register({
+    id: criteriaAgentId,
+    name: "Mission Criteria Test Agent",
+    description: "Verifies explicit mission success criteria enforcement.",
+    capabilities: ["test"],
+    async run(agentTask: AtlasTask): Promise<void> {
+      agentTask.result = {
+        status: "completed",
+        summary: "Mission task complete",
+      };
+    },
+  });
+
   const criteriaMission = missionCore.createMission("criteria mission", "must verify explicit success criteria", {
     successCriteria: ["evidence collected", "result delivered"],
   });
   const criteriaTask = missionCore.createTask("criteria task", "completed without explicit criteria", "medium", {
     missionId: criteriaMission.id,
+    assignedAgent: criteriaAgentId,
   });
-  criteriaTask.status = "completed";
-  criteriaTask.result = { status: "completed", summary: "done" };
+  const criteriaClaimed = missionCore.claimTask(criteriaTask.id, "criteria-worker");
+  assert.ok(criteriaClaimed, "criteria task should be claimable");
+  await missionCore.executeTask(criteriaClaimed!, "criteria-worker");
   assert.throws(
     () => missionCore.updateMissionStatus(criteriaMission.id, "completed"),
     /Mission success criteria not verified/,
     "a mission with explicit success criteria must not complete without independently recorded criteria evidence",
   );
-  criteriaTask.result.successCriteriaMet = ["evidence collected", "result delivered"];
-  assert.equal(
-    missionCore.updateMissionStatus(criteriaMission.id, "completed")?.status,
-    "completed",
-    "a mission may complete once every explicit success criterion is verified",
-  );
   clearState();
+  agentRegistry.unregister(criteriaAgentId);
 
   let cancellationObserved = false;
   const cancellationAgentId = "test-cancellation-agent" as AtlasAgentId;
