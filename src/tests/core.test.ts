@@ -210,6 +210,14 @@ async function runCoreTests(): Promise<void> {
   assert.equal(missionState.missions?.[0]?.status, "completed", "mission must complete only after its task completes");
   assert.equal(missionState.missions?.[0]?.constraints[0], "test-only", "mission constraints must persist");
   assert.equal(missionState.tasks.filter((item) => item.missionId === missionState.missions?.[0]?.id).length, 1, "mission must own its task");
+
+  const incompleteMission = missionCore.createMission("incomplete mission", "must not be falsely completed");
+  missionCore.createTask("incomplete mission task", "pending", "medium", { missionId: incompleteMission.id });
+  assert.throws(
+    () => missionCore.updateMissionStatus(incompleteMission.id, "completed"),
+    /cannot be completed until all mission tasks are completed/,
+    "a mission with incomplete tasks must never be marked completed",
+  );
   clearState();
 
   let cancellationObserved = false;
