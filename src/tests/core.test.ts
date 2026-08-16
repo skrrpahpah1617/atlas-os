@@ -199,7 +199,7 @@ async function runCoreTests(): Promise<void> {
     description: "Verifies that timed-out work cannot be retried while the original operation is still active.",
     capabilities: ["test"],
     async run(): Promise<void> {
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
     },
   });
 
@@ -236,8 +236,8 @@ async function runCoreTests(): Promise<void> {
 
     await assert.rejects(
       stubbornEngine.execute(stubbornTask),
-      /timed out after 10ms/,
-      "an uncooperative agent must still time out",
+      /timed out after 10ms.*cancellation was not confirmed/,
+      "an uncooperative agent must still time out and report unconfirmed cancellation",
     );
     assert.equal(
       stubbornTask.status,
