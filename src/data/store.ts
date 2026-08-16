@@ -42,15 +42,23 @@ export function parseState(raw: string): AtlasState {
     throw new Error("ATLAS state file contains invalid JSON");
   }
 
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("ATLAS state file has an invalid schema");
+  }
+
+  if (parsed.schemaVersion !== undefined && parsed.schemaVersion !== STATE_SCHEMA_VERSION) {
+    throw new Error(
+      `ATLAS state file has unsupported schema version: ${String(parsed.schemaVersion)}`,
+    );
+  }
+
   if (
-    !parsed ||
     !["idle", "running", "error"].includes(parsed.status) ||
     !Array.isArray(parsed.tasks) ||
     !Array.isArray(parsed.events) ||
-    (parsed.schemaVersion !== undefined && parsed.schemaVersion !== STATE_SCHEMA_VERSION) ||
     (parsed.revision !== undefined && (!Number.isInteger(parsed.revision) || parsed.revision < 0))
   ) {
-    throw new Error("ATLAS state file has an invalid or unsupported schema");
+    throw new Error("ATLAS state file has an invalid schema");
   }
 
   return normalizeState(parsed);
