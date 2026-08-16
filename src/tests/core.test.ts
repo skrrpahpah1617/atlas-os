@@ -192,6 +192,17 @@ async function runCoreTests(): Promise<void> {
     },
   });
 
+  const stubbornAgentId = "test-stubborn-timeout-agent" as AtlasAgentId;
+  agentRegistry.register({
+    id: stubbornAgentId,
+    name: "Stubborn Timeout Test Agent",
+    description: "Verifies that timed-out work cannot be retried while the original operation is still active.",
+    capabilities: ["test"],
+    async run(): Promise<void> {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    },
+  });
+
   try {
     const cancellationState: AtlasState = {
       status: "idle",
@@ -211,8 +222,36 @@ async function runCoreTests(): Promise<void> {
     );
     assert.equal(cancellationObserved, true, "task timeout must abort the active agent operation");
     assert.equal(cancellationTask.status, "failed", "timed-out task must transition to failed when retries are exhausted");
+
+    const stubbornState: AtlasState = {
+      status: "idle",
+      tasks: [],
+      events: [],
+    };
+    const stubbornTask = task({
+      assignedAgent: stubbornAgentId,
+      maxAttempts: 3,
+    });
+    const stubbornEngine = new TaskEngine(stubbornState, { taskTimeoutMs: 10 });
+
+    await assert.rejects(
+      stubbornEngine.execute(stubbornTask),
+      /timed out after 10ms/,
+      "an uncooperative agent must still time out",
+    );
+    assert.equal(
+      stubbornTask.status,
+      "failed",
+      "an operation that ignores cancellation must not be automatically retried while the original operation may still be active",
+    );
+    assert.equal(
+      stubbornTask.maxAttempts,
+      1,
+      "unconfirmed cancellation must exhaust retries to prevent duplicate execution",
+    );
   } finally {
     agentRegistry.unregister(cancellationAgentId);
+    agentRegistry.unregister(stubbornAgentId);
   }
 
   console.log("ATLAS core tests passed");
