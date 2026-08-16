@@ -6,10 +6,12 @@ async function runOutcomeWorkflowTests(): Promise<void> {
   const previousBaseUrl = process.env.ATLAS_LLM_BASE_URL;
   const previousApiKey = process.env.ATLAS_LLM_API_KEY;
   const previousModel = process.env.ATLAS_LLM_MODEL;
+  const previousSearchUrls = process.env.ATLAS_SEARXNG_URLS;
 
   process.env.ATLAS_LLM_BASE_URL = "https://llm.example.test/v1";
   process.env.ATLAS_LLM_API_KEY = "test-key";
   process.env.ATLAS_LLM_MODEL = "test-model";
+  process.env.ATLAS_SEARXNG_URLS = "https://search.example.test";
 
   globalThis.fetch = async (input, init) => {
     const url = String(input);
@@ -23,6 +25,21 @@ async function runOutcomeWorkflowTests(): Promise<void> {
               content: "This is a substantial client-ready deliverable grounded in the supplied evidence, written in a natural professional style with specific reasoning and useful detail for the intended audience.",
             },
           }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+
+    if (url.includes("/search?")) {
+      return new Response(
+        JSON.stringify({
+          results: [
+            {
+              title: "Research Source",
+              url: "https://example.com/source",
+              content: "A public research source with professional services and a contact path for consultations.",
+            },
+          ],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
@@ -44,17 +61,18 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     const result = await runBriefOutcomeWorkflow({
       projectName: "Outcome Workflow Test",
       objective: "Produce a research-backed market report",
-      requirements: ["Use the supplied source"],
+      requirements: ["Use relevant public research"],
       constraints: ["Do not invent facts"],
       audience: "business decision makers",
       tone: "direct and professional",
       deliverableType: "market report",
       successCriteria: ["Report is evidence-backed"],
-      referenceUrls: ["https://example.com/source"],
+      referenceUrls: [],
     });
 
     assert.equal(result.researchTask.status, "completed");
     assert.equal(result.researchTask.result?.evidenceAdded, 1);
+    assert.equal(result.researchTask.result?.sourceErrors instanceof Array, true);
     assert.equal(result.writerTask.status, "completed");
     assert.equal(result.writerTask.result?.researchEvidenceCount, 1);
     assert.equal(typeof result.deliverable, "string");
@@ -66,6 +84,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     if (previousBaseUrl === undefined) delete process.env.ATLAS_LLM_BASE_URL; else process.env.ATLAS_LLM_BASE_URL = previousBaseUrl;
     if (previousApiKey === undefined) delete process.env.ATLAS_LLM_API_KEY; else process.env.ATLAS_LLM_API_KEY = previousApiKey;
     if (previousModel === undefined) delete process.env.ATLAS_LLM_MODEL; else process.env.ATLAS_LLM_MODEL = previousModel;
+    if (previousSearchUrls === undefined) delete process.env.ATLAS_SEARXNG_URLS; else process.env.ATLAS_SEARXNG_URLS = previousSearchUrls;
   }
 }
 
