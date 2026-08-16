@@ -76,6 +76,30 @@ export class AtlasCore {
     const mission = this.state.missions?.find((item) => item.id === id);
     if (!mission) return null;
 
+    if (mission.status === "completed" || mission.status === "failed" || mission.status === "cancelled") {
+      throw new Error(`Mission is terminal and cannot transition from status: ${mission.status}`);
+    }
+
+    if (status === "completed") {
+      const missionTasks = this.state.tasks.filter((task) => task.missionId === id);
+      if (missionTasks.length === 0 || missionTasks.some((task) => task.status !== "completed")) {
+        throw new Error("Mission cannot be completed until all mission tasks are completed");
+      }
+    }
+
+    const allowedTransitions: Record<MissionStatus, MissionStatus[]> = {
+      planned: ["running", "cancelled"],
+      running: ["blocked", "completed", "failed", "cancelled"],
+      blocked: ["running", "cancelled"],
+      completed: [],
+      failed: [],
+      cancelled: [],
+    };
+
+    if (mission.status !== status && !allowedTransitions[mission.status].includes(status)) {
+      throw new Error(`Invalid mission status transition: ${mission.status} -> ${status}`);
+    }
+
     mission.status = status;
     mission.updatedAt = new Date().toISOString();
     this.emit("mission.status_changed", {
