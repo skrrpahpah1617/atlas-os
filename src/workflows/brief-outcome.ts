@@ -34,7 +34,7 @@ export async function runBriefOutcomeWorkflow(
   atlas: AtlasCore = new AtlasCore(),
 ): Promise<BriefOutcomeResult> {
   const validation = validateProjectBrief(input);
-  if (!validation.valid) {
+  if (!validation.valid || !validation.brief) {
     throw new Error(`Invalid project brief: ${validation.errors.join("; ")}`);
   }
 
