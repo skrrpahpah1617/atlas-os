@@ -4,11 +4,12 @@ export interface WebPage {
   text: string;
 }
 
-export async function fetchWebPage(url: string): Promise<WebPage> {
+export async function fetchWebPage(url: string, signal?: AbortSignal): Promise<WebPage> {
   const response = await fetch(url, {
     headers: {
       "User-Agent": "ATLAS-Research/0.1",
     },
+    signal,
   });
 
   if (!response.ok) {
