@@ -33,6 +33,29 @@ function normalizeState(parsed: AtlasState): AtlasState {
   };
 }
 
+export function parseState(raw: string): AtlasState {
+  let parsed: AtlasState;
+
+  try {
+    parsed = JSON.parse(raw) as AtlasState;
+  } catch {
+    throw new Error("ATLAS state file contains invalid JSON");
+  }
+
+  if (
+    !parsed ||
+    !["idle", "running", "error"].includes(parsed.status) ||
+    !Array.isArray(parsed.tasks) ||
+    !Array.isArray(parsed.events) ||
+    (parsed.schemaVersion !== undefined && parsed.schemaVersion !== STATE_SCHEMA_VERSION) ||
+    (parsed.revision !== undefined && (!Number.isInteger(parsed.revision) || parsed.revision < 0))
+  ) {
+    throw new Error("ATLAS state file has an invalid or unsupported schema");
+  }
+
+  return normalizeState(parsed);
+}
+
 export function loadState(): AtlasState {
   ensureDataDirectory();
 
@@ -40,23 +63,7 @@ export function loadState(): AtlasState {
     return structuredClone(defaultState);
   }
 
-  try {
-    const raw = fs.readFileSync(stateFile, "utf-8");
-    const parsed = JSON.parse(raw) as AtlasState;
-
-    if (
-      !parsed ||
-      !["idle", "running", "error"].includes(parsed.status) ||
-      !Array.isArray(parsed.tasks) ||
-      !Array.isArray(parsed.events)
-    ) {
-      return structuredClone(defaultState);
-    }
-
-    return normalizeState(parsed);
-  } catch {
-    return structuredClone(defaultState);
-  }
+  return parseState(fs.readFileSync(stateFile, "utf-8"));
 }
 
 function acquireLock(): number {
