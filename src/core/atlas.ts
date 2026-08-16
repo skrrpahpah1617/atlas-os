@@ -12,6 +12,8 @@ import { TaskEngine } from "./task-engine";
 import { loadState, saveState } from "../data/store";
 import { ATLAS_CONFIG } from "./config";
 
+const LEASE_RENEWAL_INTERVAL_DIVISOR = 3;
+
 export class AtlasCore {
   private state: AtlasState;
   private taskEngine: TaskEngine;
@@ -190,10 +192,19 @@ export class AtlasCore {
       throw new Error(`Task lease is not valid for execution: ${task.id}`);
     }
 
+    const renewalIntervalMs = Math.max(
+      1_000,
+      Math.floor(Math.max(1_000, leaseExpiresAt - Date.now()) / LEASE_RENEWAL_INTERVAL_DIVISOR),
+    );
+    const renewalTimer = setInterval(() => {
+      this.renewTaskLease(task.id, normalizedWorkerId);
+    }, renewalIntervalMs);
+
     try {
       await this.taskEngine.execute(storedTask);
       return structuredClone(storedTask);
     } finally {
+      clearInterval(renewalTimer);
       storedTask.leaseOwner = undefined;
       storedTask.leaseExpiresAt = undefined;
       storedTask.updatedAt = new Date().toISOString();
@@ -201,12 +212,34 @@ export class AtlasCore {
     }
   }
 
+  renewTaskLease(id: string, workerId: string, leaseMs = ATLAS_CONFIG.limits.defaultTaskLeaseMs): boolean {
+    const normalizedWorkerId = workerId.trim();
+    if (!normalizedWorkerId) return false;
+
+    const task = this.state.tasks.find((item) => item.id === id);
+    if (!task || task.leaseOwner !== normalizedWorkerId) return false;
+
+    const currentExpiry = task.leaseExpiresAt ? Date.parse(task.leaseExpiresAt) : 0;
+    if (currentExpiry <= Date.now()) return false;
+
+    const duration = Math.max(1_000, leaseMs);
+    task.leaseExpiresAt = new Date(Date.now() + duration).toISOString();
+    task.updatedAt = new Date().toISOString();
+    this.emit("task.lease_renewed", {
+      taskId: id,
+      workerId: normalizedWorkerId,
+      leaseExpiresAt: task.leaseExpiresAt,
+    });
+    this.persist();
+    return true;
+  }
+
   updateTask(
     id: string,
     updates: Partial<
       Pick<
         AtlasTask,
-        "title" | "description" | "priority" | "status"
+        "title" | "description" | "priority"
       >
     >,
   ): AtlasTask | null {
