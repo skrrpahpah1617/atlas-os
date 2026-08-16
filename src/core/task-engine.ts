@@ -10,6 +10,8 @@ export interface TaskEngineOptions {
   taskTimeoutMs?: number;
 }
 
+const CANCELLATION_GRACE_MS = 1_000;
+
 export class TaskEngine {
   private readonly taskTimeoutMs: number;
 
@@ -110,6 +112,26 @@ export class TaskEngine {
       const message = error instanceof Error ? error.message : String(error);
       const attempts = task.attempts ?? 1;
       const maxAttempts = task.maxAttempts ?? ATLAS_CONFIG.limits.defaultMaxTaskAttempts;
+      const cancellationUnconfirmed = message.includes("cancellation was not confirmed");
+
+      if (cancellationUnconfirmed) {
+        task.maxAttempts = attempts;
+        task.status = "failed";
+        task.nextAttemptAt = undefined;
+        task.updatedAt = new Date().toISOString();
+        this.emit("task.cancellation_unconfirmed", {
+          taskId: task.id,
+          attempt: attempts,
+          error: message,
+        });
+        logger.error("Task cancellation could not be confirmed; automatic retry disabled", {
+          taskId: task.id,
+          attempt: attempts,
+          error: message,
+        });
+        this.state.status = "error";
+        throw error;
+      }
 
       if (attempts < maxAttempts) {
         const delay = Math.min(
@@ -165,19 +187,39 @@ export class TaskEngine {
     onTimeout: () => void,
   ): Promise<T> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        promise,
-        new Promise<T>((_, reject) => {
-          timeout = setTimeout(() => {
-            onTimeout();
-            reject(new Error(message));
-          }, timeoutMs);
-        }),
-      ]);
-    } finally {
-      if (timeout) clearTimeout(timeout);
-    }
+
+    return new Promise<T>((resolve, reject) => {
+      const settle = (callback: () => void): void => {
+        if (timeout) clearTimeout(timeout);
+        callback();
+      };
+
+      promise.then(
+        (value) => settle(() => resolve(value)),
+        (error) => settle(() => reject(error)),
+      );
+
+      timeout = setTimeout(async () => {
+        onTimeout();
+
+        const cancellationConfirmed = await Promise.race([
+          promise.then(
+            () => true,
+            () => true,
+          ),
+          new Promise<boolean>((resolveGrace) => {
+            setTimeout(() => resolveGrace(false), CANCELLATION_GRACE_MS);
+          }),
+        ]);
+
+        const timeoutError = new Error(
+          cancellationConfirmed
+            ? message
+            : `${message}; cancellation was not confirmed within ${CANCELLATION_GRACE_MS}ms`,
+        );
+        reject(timeoutError);
+      }, timeoutMs);
+    });
   }
 
   private emit(type: string, payload: Record<string, unknown>): void {
