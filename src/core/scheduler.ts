@@ -13,6 +13,7 @@ export interface SchedulerOptions {
   maxTasksPerCycle?: number;
   workerId?: string;
   leaseMs?: number;
+  missionId?: string;
 }
 
 export class TaskScheduler {
@@ -33,6 +34,7 @@ export class TaskScheduler {
     const pending = state.tasks
       .filter((task) => {
         if (task.status !== "pending") return false;
+        if (this.options.missionId && task.missionId !== this.options.missionId) return false;
         if (!task.nextAttemptAt) return true;
         return Date.parse(task.nextAttemptAt) <= now;
       })
