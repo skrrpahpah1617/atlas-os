@@ -243,6 +243,10 @@ export class AtlasCore {
       >
     >,
   ): AtlasTask | null {
+    if (Object.prototype.hasOwnProperty.call(updates, "status")) {
+      throw new Error("Task status must be changed through the task execution lifecycle");
+    }
+
     const task = this.state.tasks.find(
       (item) => item.id === id,
     );
