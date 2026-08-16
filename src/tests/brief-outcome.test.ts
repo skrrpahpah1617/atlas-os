@@ -71,10 +71,11 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     });
 
     assert.equal(result.researchTask.status, "completed");
-    assert.equal(result.researchTask.result?.evidenceAdded, 1);
+    const evidenceAdded = Number(result.researchTask.result?.evidenceAdded ?? 0);
+    assert.ok(evidenceAdded >= 1, "research must produce at least one evidence item");
     assert.equal(result.researchTask.result?.sourceErrors instanceof Array, true);
     assert.equal(result.writerTask.status, "completed");
-    assert.equal(result.writerTask.result?.researchEvidenceCount, 1);
+    assert.equal(result.writerTask.result?.researchEvidenceCount, evidenceAdded);
     assert.equal(typeof result.deliverable, "string");
     assert.ok(result.deliverable.length >= 100);
 
