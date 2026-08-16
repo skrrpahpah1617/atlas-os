@@ -6,6 +6,7 @@ export const atlas = new AtlasCore();
 export async function executeTask(
   task: AtlasTask,
 ): Promise<void> {
+  const workerId = `executor-${crypto.randomUUID()}`;
   const created = atlas.createTask(
     task.title,
     task.description ?? "",
@@ -24,7 +25,12 @@ export async function executeTask(
   task.createdAt = created.createdAt;
   task.updatedAt = created.updatedAt;
 
-  await atlas.executeTask(created);
+  const claimed = atlas.claimTask(created.id, workerId);
+  if (!claimed) {
+    throw new Error(`Task could not be claimed for execution: ${created.id}`);
+  }
+
+  await atlas.executeTask(claimed, workerId);
 
   const completed = atlas
     .getState()

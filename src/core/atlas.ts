@@ -172,18 +172,22 @@ export class AtlasCore {
     return structuredClone(task);
   }
 
-  async executeTask(task: AtlasTask, workerId?: string): Promise<AtlasTask> {
+  async executeTask(task: AtlasTask, workerId: string): Promise<AtlasTask> {
+    const normalizedWorkerId = workerId.trim();
+    if (!normalizedWorkerId) throw new Error("Worker ID is required for task execution");
+
     const storedTask = this.state.tasks.find((item) => item.id === task.id);
 
     if (!storedTask) {
       throw new Error(`Task not found: ${task.id}`);
     }
 
-    if (storedTask.leaseOwner) {
-      const leaseExpiresAt = storedTask.leaseExpiresAt ? Date.parse(storedTask.leaseExpiresAt) : 0;
-      if (!workerId || storedTask.leaseOwner !== workerId || leaseExpiresAt <= Date.now()) {
-        throw new Error(`Task lease is not valid for execution: ${task.id}`);
-      }
+    const leaseExpiresAt = storedTask.leaseExpiresAt ? Date.parse(storedTask.leaseExpiresAt) : 0;
+    if (
+      storedTask.leaseOwner !== normalizedWorkerId ||
+      leaseExpiresAt <= Date.now()
+    ) {
+      throw new Error(`Task lease is not valid for execution: ${task.id}`);
     }
 
     try {

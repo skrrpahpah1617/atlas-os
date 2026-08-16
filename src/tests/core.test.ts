@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { verifyTaskResult } from "../core/verifier";
 import { TaskScheduler } from "../core/scheduler";
+import { AtlasCore } from "../core/atlas";
+import { clearState } from "../data/store";
 import type { AtlasTask } from "../core/types";
-import type { AtlasCore } from "../core/atlas";
+import type { AtlasCore as AtlasCoreType } from "../core/atlas";
 
 function task(overrides: Partial<AtlasTask> = {}): AtlasTask {
   const now = new Date().toISOString();
@@ -75,7 +77,7 @@ async function runCoreTests(): Promise<void> {
       ...candidate,
       status: "completed" as const,
     }),
-  } as unknown as AtlasCore;
+  } as unknown as AtlasCoreType;
 
   const scheduler = new TaskScheduler(core, { maxTasksPerCycle: 2, workerId: "test-worker" });
   const scheduled = await scheduler.runCycle();
@@ -101,7 +103,7 @@ async function runCoreTests(): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, 10));
       return { ...candidate, status: "completed" as const };
     },
-  } as unknown as AtlasCore;
+  } as unknown as AtlasCoreType;
 
   const [first, second] = await Promise.all([
     new TaskScheduler(concurrentCore, { workerId: "worker-a" }).runCycle(),
@@ -109,6 +111,16 @@ async function runCoreTests(): Promise<void> {
   ]);
 
   assert.equal(first.length + second.length, 1, "a task lease must prevent duplicate concurrent execution");
+
+  clearState();
+  const realCore = new AtlasCore();
+  const unclaimed = realCore.createTask("lease-protected task");
+  await assert.rejects(
+    realCore.executeTask(unclaimed, "unclaimed-worker"),
+    /Task lease is not valid for execution/,
+    "execution must reject tasks that have not been claimed by the worker",
+  );
+  clearState();
 
   console.log("ATLAS core tests passed");
 }
