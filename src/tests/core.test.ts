@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { verifyTaskResult } from "../core/verifier";
 import { TaskScheduler } from "../core/scheduler";
 import { AtlasCore } from "../core/atlas";
-import { clearState } from "../data/store";
+import { clearState, parseState } from "../data/store";
 import type { AtlasTask } from "../core/types";
 import type { AtlasCore as AtlasCoreType } from "../core/atlas";
 
@@ -55,6 +55,18 @@ async function runCoreTests(): Promise<void> {
     ).ok,
     false,
     "failed agent results must never pass verification",
+  );
+
+  assert.throws(
+    () => parseState("{invalid-json"),
+    /invalid JSON/,
+    "corrupt persisted state must fail closed instead of silently resetting",
+  );
+
+  assert.throws(
+    () => parseState(JSON.stringify({ status: "idle", schemaVersion: 999, tasks: [], events: [] })),
+    /unsupported schema version/,
+    "unsupported persisted schemas must fail closed",
   );
 
   const core = {
