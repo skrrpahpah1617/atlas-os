@@ -10,7 +10,7 @@ export const ATLAS_CONFIG = {
     defaultTaskTimeoutMs: 30_000,
     defaultMaxTaskAttempts: 3,
     retryBaseDelayMs: 1_000,
-    defaultTaskLeaseMs: 60_000,
+    defaultTaskLeaseMs: 60_000 as number,
   },
 
   features: {
