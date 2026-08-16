@@ -41,7 +41,7 @@ export const researchAgent: AtlasAgent = {
     "prospect-research",
   ],
 
-  async run(task: AtlasTask): Promise<void> {
+  async run(task: AtlasTask, signal?: AbortSignal): Promise<void> {
     console.log(`[researcher] Starting task: ${task.id}`);
     console.log(`[researcher] Objective: ${task.title}`);
 
@@ -66,7 +66,7 @@ export const researchAgent: AtlasAgent = {
     prospect.status = "researching";
     prospect.updatedAt = new Date().toISOString();
 
-    const page = await fetchWebPage(prospect.website);
+    const page = await fetchWebPage(prospect.website, signal);
     const findings = buildFindings(page.text);
 
     for (const finding of findings) {
