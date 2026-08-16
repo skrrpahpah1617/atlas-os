@@ -47,10 +47,12 @@ export class TaskEngine {
       this.emit("agent.started", { taskId: task.id, agentId });
       logger.info("Agent started", { taskId: task.id, agentId });
 
+      const controller = new AbortController();
       await this.withTimeout(
-        agent.run(task),
+        agent.run(task, controller.signal),
         ATLAS_CONFIG.limits.defaultTaskTimeoutMs,
         `Agent ${agentId} timed out after ${ATLAS_CONFIG.limits.defaultTaskTimeoutMs}ms`,
+        () => controller.abort(),
       );
 
       const verification = verifyTaskResult(task);
@@ -145,13 +147,21 @@ export class TaskEngine {
     }
   }
 
-  private async withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  private async withTimeout<T>(
+    promise: Promise<T>,
+    timeoutMs: number,
+    message: string,
+    onTimeout: () => void,
+  ): Promise<T> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
         promise,
         new Promise<T>((_, reject) => {
-          timeout = setTimeout(() => reject(new Error(message)), timeoutMs);
+          timeout = setTimeout(() => {
+            onTimeout();
+            reject(new Error(message));
+          }, timeoutMs);
         }),
       ]);
     } finally {
