@@ -31,7 +31,10 @@ export class MissionController {
       {
         missionId: mission.id,
         kind: "general",
-        input: objective.input,
+        input: {
+          ...objective.input,
+          successCriteria: mission.successCriteria,
+        },
       },
     );
   }
@@ -63,7 +66,7 @@ export class MissionController {
         return;
       }
 
-      await this.core.runPendingTasks(1);
+      await this.core.runPendingTasks(1, missionId);
 
       const stateAfter = this.core.getState();
       const missionTasksAfter = stateAfter.tasks.filter(
