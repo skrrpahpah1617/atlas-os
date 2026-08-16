@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AtlasCore } from "../core/atlas";
 import { runBriefOutcomeWorkflow } from "../workflows/brief-outcome";
 
 async function runOutcomeWorkflowTests(): Promise<void> {
@@ -7,6 +8,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
   const previousApiKey = process.env.ATLAS_LLM_API_KEY;
   const previousModel = process.env.ATLAS_LLM_MODEL;
   const previousSearchUrls = process.env.ATLAS_SEARXNG_URLS;
+  let failSearch = false;
 
   process.env.ATLAS_LLM_BASE_URL = "https://llm.example.test/v1";
   process.env.ATLAS_LLM_API_KEY = "test-key";
@@ -31,6 +33,9 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     }
 
     if (url.includes("/search?")) {
+      if (failSearch) {
+        return new Response("search unavailable", { status: 503 });
+      }
       return new Response(
         JSON.stringify({
           results: [
@@ -52,8 +57,10 @@ async function runOutcomeWorkflowTests(): Promise<void> {
   };
 
   try {
+    const atlas = new AtlasCore();
+
     await assert.rejects(
-      () => runBriefOutcomeWorkflow({ projectName: "", objective: "", deliverableType: "report", requirements: [], constraints: [], successCriteria: ["done"], referenceUrls: [] }),
+      () => runBriefOutcomeWorkflow({ projectName: "", objective: "", deliverableType: "report", requirements: [], constraints: [], successCriteria: ["done"], referenceUrls: [] }, atlas),
       /Invalid project brief:/,
       "invalid briefs must be rejected before mission creation",
     );
@@ -68,7 +75,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
       deliverableType: "market report",
       successCriteria: ["Report is evidence-backed"],
       referenceUrls: [],
-    });
+    }, atlas);
 
     assert.equal(result.researchTask.status, "completed");
     const evidenceAdded = Number(result.researchTask.result?.evidenceAdded ?? 0);
@@ -78,6 +85,26 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     assert.equal(result.writerTask.result?.researchEvidenceCount, evidenceAdded);
     assert.equal(typeof result.deliverable, "string");
     assert.ok(result.deliverable.length >= 100);
+    assert.equal(atlas.getState().missions?.find((mission) => mission.id === result.missionId)?.status, "completed");
+
+    failSearch = true;
+    const failedProjectName = "Outcome Workflow Failure Test";
+    await assert.rejects(
+      () => runBriefOutcomeWorkflow({
+        projectName: failedProjectName,
+        objective: "Research a market despite an unavailable search provider",
+        requirements: ["Use public research"],
+        constraints: [],
+        deliverableType: "market report",
+        successCriteria: ["Report is evidence-backed"],
+        referenceUrls: [],
+      }, atlas),
+      /Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|All web search providers failed/,
+      "research failures must propagate instead of producing a false success",
+    );
+
+    const failedMission = atlas.getState().missions?.find((mission) => mission.title === failedProjectName);
+    assert.equal(failedMission?.status, "failed", "a failed outcome must leave its mission in a terminal failed state");
 
     console.log("ATLAS brief outcome workflow tests passed");
   } finally {
