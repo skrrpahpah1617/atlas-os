@@ -5,7 +5,7 @@ import { AtlasCore } from "../core/atlas";
 import { TaskEngine } from "../core/task-engine";
 import { clearState, parseState } from "../data/store";
 import { agentRegistry } from "../agents";
-import type { AtlasTask, AtlasState } from "../core/types";
+import type { AtlasTask, AtlasState, AtlasAgentId } from "../core/types";
 import type { AtlasCore as AtlasCoreType } from "../core/atlas";
 
 function task(overrides: Partial<AtlasTask> = {}): AtlasTask {
@@ -170,7 +170,7 @@ async function runCoreTests(): Promise<void> {
   clearState();
 
   let cancellationObserved = false;
-  const cancellationAgentId = "test-cancellation-agent";
+  const cancellationAgentId = "test-cancellation-agent" as AtlasAgentId;
   agentRegistry.register({
     id: cancellationAgentId,
     name: "Cancellation Test Agent",
