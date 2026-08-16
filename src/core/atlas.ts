@@ -85,6 +85,21 @@ export class AtlasCore {
       if (missionTasks.length === 0 || missionTasks.some((task) => task.status !== "completed")) {
         throw new Error("Mission cannot be completed until all mission tasks are completed");
       }
+
+      if (mission.successCriteria.length > 0) {
+        const completedCriteria = new Set(
+          missionTasks.flatMap((task) => {
+            const criteria = task.result?.successCriteriaMet;
+            return Array.isArray(criteria)
+              ? criteria.filter((item): item is string => typeof item === "string").map((item) => item.trim())
+              : [];
+          }),
+        );
+        const unmet = mission.successCriteria.filter((criterion) => !completedCriteria.has(criterion.trim()));
+        if (unmet.length > 0) {
+          throw new Error(`Mission success criteria not verified: ${unmet.join("; ")}`);
+        }
+      }
     }
 
     const allowedTransitions: Record<MissionStatus, MissionStatus[]> = {
@@ -260,20 +275,13 @@ export class AtlasCore {
 
   updateTask(
     id: string,
-    updates: Partial<
-      Pick<
-        AtlasTask,
-        "title" | "description" | "priority"
-      >
-    >,
+    updates: Partial<Pick<AtlasTask, "title" | "description" | "priority">>,
   ): AtlasTask | null {
     if (Object.prototype.hasOwnProperty.call(updates, "status")) {
       throw new Error("Task status must be changed through the task execution lifecycle");
     }
 
-    const task = this.state.tasks.find(
-      (item) => item.id === id,
-    );
+    const task = this.state.tasks.find((item) => item.id === id);
 
     if (!task) {
       return null;
@@ -292,10 +300,11 @@ export class AtlasCore {
     return structuredClone(task);
   }
 
-  async runPendingTasks(limit = 10): Promise<AtlasTask[]> {
+  async runPendingTasks(limit = 10, missionId?: string): Promise<AtlasTask[]> {
     const { TaskScheduler } = await import("./scheduler");
     const scheduler = new TaskScheduler(this, {
       maxTasksPerCycle: limit,
+      missionId,
     });
 
     return scheduler.runCycle();
