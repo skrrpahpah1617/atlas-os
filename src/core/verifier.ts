@@ -29,5 +29,26 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     };
   }
 
+  if (task.kind === "prospecting") {
+    const prospectsFound = task.result.prospectsFound;
+    const prospects = task.result.prospects;
+    if (typeof prospectsFound !== "number" || prospectsFound < 1 || !Array.isArray(prospects) || prospects.length < 1) {
+      return {
+        ok: false,
+        reason: "Prospecting cannot be verified successful without at least one discovered prospect.",
+      };
+    }
+  }
+
+  if (task.kind === "research") {
+    const evidenceAdded = task.result.evidenceAdded;
+    if (typeof task.result.website !== "string" || task.result.website.trim().length === 0) {
+      return { ok: false, reason: "Research result is missing the verified source website." };
+    }
+    if (typeof evidenceAdded !== "number" || evidenceAdded < 1) {
+      return { ok: false, reason: "Research cannot be verified successful without collected evidence." };
+    }
+  }
+
   return { ok: true };
 }
