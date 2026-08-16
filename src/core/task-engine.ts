@@ -187,6 +187,7 @@ export class TaskEngine {
     onTimeout: () => void,
   ): Promise<T> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
 
     return new Promise<T>((resolve, reject) => {
       const settle = (callback: () => void): void => {
@@ -195,11 +196,16 @@ export class TaskEngine {
       };
 
       promise.then(
-        (value) => settle(() => resolve(value)),
-        (error) => settle(() => reject(error)),
+        (value) => {
+          if (!timedOut) settle(() => resolve(value));
+        },
+        (error) => {
+          if (!timedOut) settle(() => reject(error));
+        },
       );
 
       timeout = setTimeout(async () => {
+        timedOut = true;
         onTimeout();
 
         const cancellationConfirmed = await Promise.race([
