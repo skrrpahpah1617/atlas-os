@@ -23,6 +23,7 @@ export type AtlasTaskKind =
   | "prospecting"
   | "client-research"
   | "qualification"
+  | "content-generation"
   | "delivery";
 
 export type AtlasAgentId =
@@ -30,7 +31,8 @@ export type AtlasAgentId =
   | "prospector"
   | "researcher"
   | "analyst"
-  | "operator";
+  | "operator"
+  | "writer";
 
 export interface AtlasMission {
   id: string;

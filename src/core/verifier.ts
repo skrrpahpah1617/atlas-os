@@ -50,5 +50,21 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     }
   }
 
+  if (task.kind === "content-generation") {
+    const content = task.result.content;
+    if (typeof content !== "string" || content.trim().length < 100) {
+      return {
+        ok: false,
+        reason: "A client deliverable cannot be verified successful without substantial output content.",
+      };
+    }
+    if (task.result.agent !== "writer") {
+      return {
+        ok: false,
+        reason: "Client content must be produced by the writer agent.",
+      };
+    }
+  }
+
   return { ok: true };
 }
