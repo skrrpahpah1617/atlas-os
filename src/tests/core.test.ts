@@ -57,6 +57,39 @@ async function runCoreTests(): Promise<void> {
     "failed agent results must never pass verification",
   );
 
+  assert.equal(
+    verifyTaskResult(
+      task({
+        kind: "prospecting",
+        result: { status: "completed", summary: "No prospects", prospectsFound: 0, prospects: [] },
+      }),
+    ).ok,
+    false,
+    "prospecting must not pass verification with zero discovered prospects",
+  );
+
+  assert.equal(
+    verifyTaskResult(
+      task({
+        kind: "research",
+        result: { status: "completed", summary: "Research complete", website: "https://example.com", evidenceAdded: 0 },
+      }),
+    ).ok,
+    false,
+    "research must not pass verification without evidence",
+  );
+
+  assert.equal(
+    verifyTaskResult(
+      task({
+        kind: "research",
+        result: { status: "completed", summary: "Research complete", website: "https://example.com", evidenceAdded: 2 },
+      }),
+    ).ok,
+    true,
+    "research with a source and collected evidence should pass verification",
+  );
+
   assert.throws(
     () => parseState("{invalid-json"),
     /invalid JSON/,
