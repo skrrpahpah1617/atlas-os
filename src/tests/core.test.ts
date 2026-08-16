@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { verifyTaskResult } from "../core/verifier";
 import { TaskScheduler } from "../core/scheduler";
 import { AtlasCore } from "../core/atlas";
+import { MissionController } from "../core/mission";
 import { TaskEngine } from "../core/task-engine";
 import { clearState, parseState } from "../data/store";
 import { agentRegistry } from "../agents";
@@ -191,6 +192,24 @@ async function runCoreTests(): Promise<void> {
     /status must be changed through the task execution lifecycle/,
     "direct task status mutation must not bypass the execution lifecycle",
   );
+  clearState();
+
+  const missionCore = new AtlasCore();
+  const missionController = new MissionController(missionCore);
+  await missionController.runMission(
+    {
+      title: "mission lifecycle test",
+      description: "verify mission state follows task completion",
+      constraints: ["test-only"],
+      successCriteria: ["task completes"],
+    },
+    2,
+  );
+  const missionState = missionCore.getState();
+  assert.equal(missionState.missions?.length, 1, "running a mission must create a durable mission record");
+  assert.equal(missionState.missions?.[0]?.status, "completed", "mission must complete only after its task completes");
+  assert.equal(missionState.missions?.[0]?.constraints[0], "test-only", "mission constraints must persist");
+  assert.equal(missionState.tasks.filter((item) => item.missionId === missionState.missions?.[0]?.id).length, 1, "mission must own its task");
   clearState();
 
   let cancellationObserved = false;
