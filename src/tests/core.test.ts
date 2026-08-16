@@ -135,6 +135,33 @@ async function runCoreTests(): Promise<void> {
     "scheduler must honor priority ordering and cycle limits",
   );
 
+  const missionScopedCore = {
+    getState: () => ({
+      status: "idle" as const,
+      tasks: [
+        task({ id: "other", priority: "critical", missionId: "other-mission" }),
+        task({ id: "target", priority: "low", missionId: "target-mission" }),
+      ],
+      events: [],
+    }),
+    claimTask: (id: string, workerId: string) =>
+      id === "target" ? task({ id, missionId: "target-mission", leaseOwner: workerId }) : null,
+    executeTask: async (candidate: AtlasTask) => ({
+      ...candidate,
+      status: "completed" as const,
+    }),
+  } as unknown as AtlasCoreType;
+  const missionScoped = await new TaskScheduler(missionScopedCore, {
+    maxTasksPerCycle: 1,
+    workerId: "mission-worker",
+    missionId: "target-mission",
+  }).runCycle();
+  assert.deepEqual(
+    missionScoped.map((item) => item.id),
+    ["target"],
+    "mission-scoped scheduling must never execute an unrelated higher-priority task",
+  );
+
   const claimedIds = new Set<string>();
   const concurrentCore = {
     getState: () => ({
@@ -201,7 +228,6 @@ async function runCoreTests(): Promise<void> {
       title: "mission lifecycle test",
       description: "verify mission state follows task completion",
       constraints: ["test-only"],
-      successCriteria: ["task completes"],
     },
     2,
   );
@@ -211,12 +237,24 @@ async function runCoreTests(): Promise<void> {
   assert.equal(missionState.missions?.[0]?.constraints[0], "test-only", "mission constraints must persist");
   assert.equal(missionState.tasks.filter((item) => item.missionId === missionState.missions?.[0]?.id).length, 1, "mission must own its task");
 
-  const incompleteMission = missionCore.createMission("incomplete mission", "must not be falsely completed");
-  missionCore.createTask("incomplete mission task", "pending", "medium", { missionId: incompleteMission.id });
+  const criteriaMission = missionCore.createMission("criteria mission", "must verify explicit success criteria", {
+    successCriteria: ["evidence collected", "result delivered"],
+  });
+  const criteriaTask = missionCore.createTask("criteria task", "completed without explicit criteria", "medium", {
+    missionId: criteriaMission.id,
+  });
+  criteriaTask.status = "completed";
+  criteriaTask.result = { status: "completed", summary: "done" };
   assert.throws(
-    () => missionCore.updateMissionStatus(incompleteMission.id, "completed"),
-    /cannot be completed until all mission tasks are completed/,
-    "a mission with incomplete tasks must never be marked completed",
+    () => missionCore.updateMissionStatus(criteriaMission.id, "completed"),
+    /Mission success criteria not verified/,
+    "a mission with explicit success criteria must not complete without independently recorded criteria evidence",
+  );
+  criteriaTask.result.successCriteriaMet = ["evidence collected", "result delivered"];
+  assert.equal(
+    missionCore.updateMissionStatus(criteriaMission.id, "completed")?.status,
+    "completed",
+    "a mission may complete once every explicit success criterion is verified",
   );
   clearState();
 
