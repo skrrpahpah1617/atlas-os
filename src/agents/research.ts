@@ -4,6 +4,17 @@ import type { AtlasTask } from "../core/types";
 import { validateProjectBrief } from "../core/brief";
 import { getProspect, saveProspect } from "../prospects/store";
 import { fetchWebPage } from "../tools/web/fetch";
+import { SearXNGProvider } from "../tools/web/searxng";
+import { DuckDuckGoProvider } from "../tools/web/duckduckgo";
+import { FallbackWebSearchProvider } from "../tools/web/pool";
+
+const DEFAULT_SEARXNG_URLS = [
+  "https://searx.tiekoetter.com",
+  "https://searx.oloke.xyz",
+  "https://searx.thefloatinglab.world",
+  "https://search.rhscz.eu",
+  "https://search.2b9t.xyz",
+];
 
 function buildFindings(text: string): string[] {
   const normalized = text.toLowerCase();
@@ -16,7 +27,12 @@ function buildFindings(text: string): string[] {
   return findings;
 }
 
-interface ResearchSource { url: string; title: string; excerpt: string; observations: string[]; }
+interface ResearchSource {
+  url: string;
+  title: string;
+  excerpt: string;
+  observations: string[];
+}
 
 function getBrief(task: AtlasTask): AtlasProjectBrief | undefined {
   const validation = validateProjectBrief(task.input?.brief);
@@ -36,17 +52,61 @@ function buildBriefResearchPrompt(brief: AtlasProjectBrief): string {
   ].join("\n");
 }
 
+function createBriefSearchProvider(): FallbackWebSearchProvider {
+  const configuredUrls = [
+    ...(process.env.ATLAS_SEARXNG_URLS?.split(",") ?? []),
+    ...(process.env.ATLAS_SEARXNG_URL ? [process.env.ATLAS_SEARXNG_URL] : []),
+  ]
+    .map((value) => value.trim().replace(/\/$/, ""))
+    .filter(Boolean);
+
+  const searxUrls = [...new Set(configuredUrls.length > 0 ? configuredUrls : DEFAULT_SEARXNG_URLS)];
+  return new FallbackWebSearchProvider([
+    { name: "duckduckgo", create: () => new DuckDuckGoProvider() },
+    ...searxUrls.map((baseUrl, index) => ({
+      name: `searxng-${index + 1}`,
+      create: () => new SearXNGProvider(baseUrl),
+    })),
+  ]);
+}
+
+function buildResearchQuery(brief: AtlasProjectBrief): string {
+  const requirementContext = brief.requirements.slice(0, 3).join(" ");
+  return [brief.objective, brief.deliverableType, requirementContext, "research"].filter(Boolean).join(" ");
+}
+
+async function discoverBriefUrls(brief: AtlasProjectBrief): Promise<string[]> {
+  const provider = createBriefSearchProvider();
+  const response = await provider.search(buildResearchQuery(brief), { limit: 6 });
+  const urls = response.results
+    .map((result) => result.url.trim())
+    .filter((url) => /^https?:\/\//i.test(url));
+  return [...new Set(urls)].slice(0, 5);
+}
+
 async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signal?: AbortSignal): Promise<void> {
-  const urls = brief.referenceUrls.filter((url: string) => /^https?:\/\//i.test(url));
-  if (urls.length === 0) throw new Error("Researcher requires at least one verified http(s) reference URL for brief research");
+  const referenceUrls = brief.referenceUrls.filter((url: string) => /^https?:\/\//i.test(url));
+  const urls = referenceUrls.length > 0 ? [...new Set(referenceUrls)].slice(0, 5) : await discoverBriefUrls(brief);
+
+  if (urls.length === 0) {
+    throw new Error("Brief research could not discover or receive any usable http(s) sources");
+  }
 
   const sources: ResearchSource[] = [];
+  const sourceErrors: string[] = [];
   for (const url of urls) {
-    const page = await fetchWebPage(url, signal);
-    const observations = buildFindings(page.text);
-    sources.push({ url: page.url, title: page.title, excerpt: page.text.slice(0, 1_500), observations });
+    try {
+      const page = await fetchWebPage(url, signal);
+      const observations = buildFindings(page.text);
+      sources.push({ url: page.url, title: page.title, excerpt: page.text.slice(0, 1_500), observations });
+    } catch (error) {
+      sourceErrors.push(`${url}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
-  if (sources.length === 0) throw new Error("Brief research produced no usable sources");
+
+  if (sources.length === 0) {
+    throw new Error(`Brief research produced no usable sources${sourceErrors.length > 0 ? `: ${sourceErrors.join(" | ")}` : ""}`);
+  }
 
   const evidence = sources.flatMap((source) => source.observations.map((observation) => ({
     source: source.url,
@@ -65,6 +125,7 @@ async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signa
     sources,
     evidence,
     evidenceAdded: evidence.length,
+    sourceErrors,
     successCriteriaMet: ["research verified"],
     website: sources[0].url,
     summary: `Collected ${evidence.length} evidence items from ${sources.length} source(s) for ${brief.projectName}.`,
