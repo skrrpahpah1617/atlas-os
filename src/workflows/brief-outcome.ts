@@ -50,54 +50,62 @@ export async function runBriefOutcomeWorkflow(
   );
   atlas.updateMissionStatus(mission.id, "running");
 
-  const researchTask = atlas.createTask(
-    `Research brief: ${brief.projectName}`,
-    `Collect evidence required to complete the project brief: ${brief.objective}`,
-    "high",
-    {
-      missionId: mission.id,
-      kind: "research",
-      assignedAgent: "researcher",
-      input: { brief },
-      maxAttempts: 1,
-    },
-  );
-
-  const completedResearch = await executeCreatedTask(atlas, researchTask);
-  if (!completedResearch.result || Number(completedResearch.result.evidenceAdded ?? 0) < 1) {
-    throw new Error("Research stage did not produce verified evidence");
-  }
-
-  const writerTask = atlas.createTask(
-    `Produce deliverable: ${brief.projectName}`,
-    `Produce the requested ${brief.deliverableType} from the client brief and verified research.`,
-    "high",
-    {
-      missionId: mission.id,
-      kind: "content-generation",
-      assignedAgent: "writer",
-      input: {
-        brief,
-        research: completedResearch.result,
-        tone: brief.tone,
-        deliverableType: brief.deliverableType,
+  try {
+    const researchTask = atlas.createTask(
+      `Research brief: ${brief.projectName}`,
+      `Collect evidence required to complete the project brief: ${brief.objective}`,
+      "high",
+      {
+        missionId: mission.id,
+        kind: "research",
+        assignedAgent: "researcher",
+        input: { brief },
+        maxAttempts: 1,
       },
-      maxAttempts: 1,
-    },
-  );
+    );
 
-  const completedWriter = await executeCreatedTask(atlas, writerTask);
-  const deliverable = completedWriter.result?.content;
-  if (typeof deliverable !== "string" || deliverable.trim().length < 100) {
-    throw new Error("Writer stage did not produce a usable deliverable");
+    const completedResearch = await executeCreatedTask(atlas, researchTask);
+    if (!completedResearch.result || Number(completedResearch.result.evidenceAdded ?? 0) < 1) {
+      throw new Error("Research stage did not produce verified evidence");
+    }
+
+    const writerTask = atlas.createTask(
+      `Produce deliverable: ${brief.projectName}`,
+      `Produce the requested ${brief.deliverableType} from the client brief and verified research.`,
+      "high",
+      {
+        missionId: mission.id,
+        kind: "content-generation",
+        assignedAgent: "writer",
+        input: {
+          brief,
+          research: completedResearch.result,
+          tone: brief.tone,
+          deliverableType: brief.deliverableType,
+        },
+        maxAttempts: 1,
+      },
+    );
+
+    const completedWriter = await executeCreatedTask(atlas, writerTask);
+    const deliverable = completedWriter.result?.content;
+    if (typeof deliverable !== "string" || deliverable.trim().length < 100) {
+      throw new Error("Writer stage did not produce a usable deliverable");
+    }
+
+    atlas.updateMissionStatus(mission.id, "completed");
+
+    return {
+      missionId: mission.id,
+      researchTask: completedResearch,
+      writerTask: completedWriter,
+      deliverable,
+    };
+  } catch (error) {
+    const currentMission = atlas.getState().missions?.find((item) => item.id === mission.id);
+    if (currentMission?.status === "running") {
+      atlas.updateMissionStatus(mission.id, "failed");
+    }
+    throw error;
   }
-
-  atlas.updateMissionStatus(mission.id, "completed");
-
-  return {
-    missionId: mission.id,
-    researchTask: completedResearch,
-    writerTask: completedWriter,
-    deliverable,
-  };
 }
