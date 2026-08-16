@@ -167,6 +167,30 @@ async function runCoreTests(): Promise<void> {
     /Task lease is not valid for execution/,
     "execution must reject tasks that have not been claimed by the worker",
   );
+
+  const claimed = realCore.claimTask(unclaimed.id, "renew-worker", 1_000);
+  assert.ok(claimed, "a pending task should be claimable");
+  const previousExpiry = Date.parse(claimed!.leaseExpiresAt!);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal(
+    realCore.renewTaskLease(unclaimed.id, "renew-worker", 2_000),
+    true,
+    "the active worker should be able to renew its lease before expiry",
+  );
+  const renewed = realCore.getState().tasks.find((item) => item.id === unclaimed.id);
+  assert.ok(renewed, "renewed task should remain in state");
+  assert.ok(
+    Date.parse(renewed!.leaseExpiresAt!) > previousExpiry,
+    "lease renewal must extend the expiry beyond the original lease",
+  );
+  assert.throws(
+    () => realCore.updateTask(
+      unclaimed.id,
+      { status: "completed" } as unknown as Partial<Pick<AtlasTask, "title" | "description" | "priority">>,
+    ),
+    /status must be changed through the task execution lifecycle/,
+    "direct task status mutation must not bypass the execution lifecycle",
+  );
   clearState();
 
   let cancellationObserved = false;
