@@ -5,7 +5,7 @@ export interface AtlasAgent {
   name: string;
   description: string;
   capabilities: string[];
-  run(task: AtlasTask): Promise<void>;
+  run(task: AtlasTask, signal?: AbortSignal): Promise<void>;
 }
 
 export class AgentRegistry {
