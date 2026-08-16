@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { verifyTaskResult } from "../core/verifier";
 import { TaskScheduler } from "../core/scheduler";
 import { AtlasCore } from "../core/atlas";
+import { TaskEngine } from "../core/task-engine";
 import { clearState, parseState } from "../data/store";
-import type { AtlasTask } from "../core/types";
+import { agentRegistry } from "../agents";
+import type { AtlasTask, AtlasState } from "../core/types";
 import type { AtlasCore as AtlasCoreType } from "../core/atlas";
 
 function task(overrides: Partial<AtlasTask> = {}): AtlasTask {
@@ -166,6 +168,52 @@ async function runCoreTests(): Promise<void> {
     "execution must reject tasks that have not been claimed by the worker",
   );
   clearState();
+
+  let cancellationObserved = false;
+  const cancellationAgentId = "test-cancellation-agent";
+  agentRegistry.register({
+    id: cancellationAgentId,
+    name: "Cancellation Test Agent",
+    description: "Verifies cooperative cancellation propagation.",
+    capabilities: ["test"],
+    async run(_task: AtlasTask, signal?: AbortSignal): Promise<void> {
+      await new Promise<void>((resolve) => {
+        if (signal?.aborted) {
+          cancellationObserved = true;
+          resolve();
+          return;
+        }
+
+        signal?.addEventListener("abort", () => {
+          cancellationObserved = true;
+          resolve();
+        }, { once: true });
+      });
+    },
+  });
+
+  try {
+    const cancellationState: AtlasState = {
+      status: "idle",
+      tasks: [],
+      events: [],
+    };
+    const cancellationTask = task({
+      assignedAgent: cancellationAgentId,
+      maxAttempts: 1,
+    });
+    const engine = new TaskEngine(cancellationState, { taskTimeoutMs: 10 });
+
+    await assert.rejects(
+      engine.execute(cancellationTask),
+      /timed out after 10ms/,
+      "timed-out tasks must fail rather than remain running",
+    );
+    assert.equal(cancellationObserved, true, "task timeout must abort the active agent operation");
+    assert.equal(cancellationTask.status, "failed", "timed-out task must transition to failed when retries are exhausted");
+  } finally {
+    agentRegistry.unregister(cancellationAgentId);
+  }
 
   console.log("ATLAS core tests passed");
 }
