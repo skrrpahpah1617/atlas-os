@@ -6,8 +6,19 @@ import { createFollowUpTask, planFollowUp } from "./decision-engine";
 import { verifyTaskResult } from "./verifier";
 import { ATLAS_CONFIG } from "./config";
 
+export interface TaskEngineOptions {
+  taskTimeoutMs?: number;
+}
+
 export class TaskEngine {
-  constructor(private state: AtlasState) {}
+  private readonly taskTimeoutMs: number;
+
+  constructor(private state: AtlasState, options: TaskEngineOptions = {}) {
+    this.taskTimeoutMs = Math.max(
+      1,
+      options.taskTimeoutMs ?? ATLAS_CONFIG.limits.defaultTaskTimeoutMs,
+    );
+  }
 
   async execute(task: AtlasTask): Promise<void> {
     if (task.status !== "pending") {
@@ -50,8 +61,8 @@ export class TaskEngine {
       const controller = new AbortController();
       await this.withTimeout(
         agent.run(task, controller.signal),
-        ATLAS_CONFIG.limits.defaultTaskTimeoutMs,
-        `Agent ${agentId} timed out after ${ATLAS_CONFIG.limits.defaultTaskTimeoutMs}ms`,
+        this.taskTimeoutMs,
+        `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`,
         () => controller.abort(),
       );
 
