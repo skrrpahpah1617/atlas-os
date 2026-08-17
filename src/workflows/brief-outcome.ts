@@ -5,15 +5,7 @@ import type { AtlasTask } from "../core/types";
 import type { DeliveryArtifact } from "../core/delivery";
 import { verifyTaskResult } from "../core/verifier";
 
-export interface BriefOutcomeResult {
-  missionId: string;
-  researchTask: AtlasTask;
-  analysisTask: AtlasTask;
-  writerTask: AtlasTask;
-  deliveryTask: AtlasTask;
-  deliverable: string;
-  artifact: DeliveryArtifact;
-}
+export interface BriefOutcomeResult { missionId: string; researchTask: AtlasTask; analysisTask: AtlasTask; writerTask: AtlasTask; deliveryTask: AtlasTask; deliverable: string; artifact: DeliveryArtifact; }
 
 async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<AtlasTask> {
   const workerId = `outcome-${crypto.randomUUID()}`;
@@ -51,9 +43,13 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     });
     const completedAnalysis = await executeCreatedTask(atlas, analysisTask);
 
-    const writerTask = atlas.createTask(`Produce deliverable: ${brief.projectName}`, `Produce the requested ${brief.deliverableType} from the client brief, verified research, and analysis.`, "high", {
+    const writerResearch = {
+      ...completedResearch.result,
+      analysis: completedAnalysis.result,
+    };
+    const writerTask = atlas.createTask(`Produce deliverable: ${brief.projectName}`, `Produce the requested ${brief.deliverableType} from the client brief, verified research, and evidence-backed analysis.`, "high", {
       missionId: mission.id, kind: "content-generation", assignedAgent: "writer",
-      input: { brief, research: completedResearch.result, analysis: completedAnalysis.result, tone: brief.tone, deliverableType: brief.deliverableType }, maxAttempts: 1,
+      input: { brief, research: writerResearch, tone: brief.tone, deliverableType: brief.deliverableType }, maxAttempts: 1,
     });
     const completedWriter = await executeCreatedTask(atlas, writerTask);
     const deliverable = completedWriter.result?.content;
