@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { AtlasTask } from "./types";
 
 export interface VerificationResult {
@@ -84,6 +86,45 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
         ok: false,
         reason: "Client content must be produced by the writer agent.",
       };
+    }
+  }
+
+  if (task.kind === "delivery") {
+    if (task.result.agent !== "operator") {
+      return { ok: false, reason: "Delivery artifacts must be produced by the operator agent." };
+    }
+    const artifact = task.result.artifact;
+    if (!artifact || typeof artifact !== "object") {
+      return { ok: false, reason: "Delivery result is missing the artifact metadata." };
+    }
+    const metadata = artifact as { path?: unknown; filename?: unknown; content?: unknown };
+    if (typeof metadata.path !== "string" || !metadata.path.trim()) {
+      return { ok: false, reason: "Delivery result is missing the artifact path." };
+    }
+    if (typeof metadata.filename !== "string" || !metadata.filename.trim()) {
+      return { ok: false, reason: "Delivery result is missing the artifact filename." };
+    }
+    if (typeof metadata.content !== "string" || metadata.content.trim().length < 100) {
+      return { ok: false, reason: "Delivery result is missing substantial artifact content." };
+    }
+
+    let artifactStats: fs.Stats;
+    let artifactText: string;
+    try {
+      artifactStats = fs.statSync(metadata.path);
+      artifactText = fs.readFileSync(metadata.path, "utf-8");
+    } catch {
+      return { ok: false, reason: "Delivery artifact path does not point to a readable file." };
+    }
+
+    if (!artifactStats.isFile()) {
+      return { ok: false, reason: "Delivery artifact path does not point to a regular file." };
+    }
+    if (path.basename(metadata.path) !== metadata.filename) {
+      return { ok: false, reason: "Delivery artifact filename does not match its path." };
+    }
+    if (!artifactText.includes(metadata.content.trim())) {
+      return { ok: false, reason: "Delivery artifact file does not contain the verified deliverable content." };
     }
   }
 
