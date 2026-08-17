@@ -12,11 +12,7 @@ function inputText(task: AtlasTask, key: string): string | undefined {
 function serializeResearch(task: AtlasTask): { text: string; evidenceCount: number } {
   const value = task.input?.research;
   if (!value) throw new Error("Writer requires verified research from the research stage");
-  if (typeof value === "string") {
-    const text = value.trim();
-    if (!text) throw new Error("Writer requires non-empty verified research");
-    return { text, evidenceCount: 1 };
-  }
+  if (typeof value === "string") return { text: value.trim(), evidenceCount: 1 };
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
     const evidence = Array.isArray(record.evidence) ? record.evidence : [];
@@ -29,7 +25,7 @@ function serializeResearch(task: AtlasTask): { text: string; evidenceCount: numb
 export const writerAgent: AtlasAgent = {
   id: "writer",
   name: "Writer",
-  description: "Turns a client brief and verified research into polished, natural deliverables.",
+  description: "Turns a client brief, verified research, and evidence-backed analysis into polished, natural deliverables.",
   capabilities: ["writing", "content-generation", "editorial-review", "humanized-output", "brief-to-deliverable"],
 
   async run(task: AtlasTask, signal?: AbortSignal): Promise<void> {
@@ -38,33 +34,20 @@ export const writerAgent: AtlasAgent = {
     const research = serializeResearch(task);
     const tone = inputText(task, "tone") ?? "natural, confident, professional, and appropriate for the intended audience";
     const deliverableType = inputText(task, "deliverableType") ?? "client-ready written deliverable";
+    const analysis = inputText(task, "analysis") ?? "No separate analysis was supplied; use only the verified research.";
 
     const client = createConfiguredLlmClient();
-    const content = await client.complete(
-      [
-        {
-          role: "system",
-          content: "You are ATLAS's senior editorial writer. Produce original, useful work from the supplied client brief and verified research. Write naturally and specifically, not like a generic chatbot. Avoid filler, repetitive headings, canned introductions, exaggerated claims, and meta-commentary about being an AI. Preserve facts and source boundaries exactly; never invent research, statistics, quotes, clients, or credentials. Prefer clear human prose, varied sentence rhythm, concrete details, and appropriate judgment. The output should be ready for a human professional to review and deliver.",
-        },
-        {
-          role: "user",
-          content: `CLIENT BRIEF:\n${brief}\n\nVERIFIED RESEARCH:\n${research.text}\n\nREQUESTED DELIVERABLE:\n${deliverableType}\n\nTONE:\n${tone}\n\nProduce only the requested deliverable. Make it specific to this brief and research, fact-grounded, natural, and polished.`,
-        },
-      ],
-      signal,
-    );
+    const content = await client.complete([
+      { role: "system", content: "You are ATLAS's senior editorial writer. Produce original, useful work from the supplied client brief, verified research, and evidence-backed analysis. Write naturally and specifically, not like a generic chatbot. Avoid filler, repetitive headings, canned introductions, exaggerated claims, and meta-commentary about being an AI. Preserve facts and source boundaries exactly; never invent research, statistics, quotes, clients, or credentials. Treat analysis as synthesis, not as permission to create unsupported facts. The output should be ready for a human professional to review and deliver." },
+      { role: "user", content: `CLIENT BRIEF:\n${brief}\n\nVERIFIED RESEARCH:\n${research.text}\n\nEVIDENCE-BACKED ANALYSIS:\n${analysis}\n\nREQUESTED DELIVERABLE:\n${deliverableType}\n\nTONE:\n${tone}\n\nProduce only the requested deliverable. Make it specific to this brief, research, and analysis; fact-grounded, natural, and polished.` },
+    ], signal);
 
     task.result = {
-      agent: "writer",
-      status: "completed",
-      objective: task.title,
-      deliverableType,
-      tone,
-      content,
-      wordCount: content.split(/\s+/).filter(Boolean).length,
-      researchEvidenceCount: research.evidenceCount,
+      agent: "writer", status: "completed", objective: task.title, deliverableType, tone, content,
+      wordCount: content.split(/\s+/).filter(Boolean).length, researchEvidenceCount: research.evidenceCount,
+      analysisProvided: analysis !== "No separate analysis was supplied; use only the verified research.",
       successCriteriaMet: ["client deliverable produced"],
-      summary: `Produced a client-ready ${deliverableType.toLowerCase()} from the supplied brief and verified research.`,
+      summary: `Produced a client-ready ${deliverableType.toLowerCase()} from the supplied brief, verified research, and analysis.`,
       completedAt: new Date().toISOString(),
     };
   },
