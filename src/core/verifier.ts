@@ -49,7 +49,12 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     if (!qualification || typeof qualification !== "object") {
       return { ok: false, reason: "Qualification result is missing the structured qualification decision." };
     }
-    const decision = qualification as { score?: unknown; qualified?: unknown; decision?: { action?: unknown } };
+    const decision = qualification as {
+      score?: unknown;
+      qualified?: unknown;
+      criteria?: { hasEvidence?: unknown };
+      decision?: { action?: unknown };
+    };
     if (typeof decision.score !== "number" || decision.score < 0 || decision.score > 100) {
       return { ok: false, reason: "Qualification result contains an invalid score." };
     }
@@ -59,6 +64,13 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     if (!decision.decision || !["outreach", "research", "monitor", "reject"].includes(String(decision.decision.action))) {
       return { ok: false, reason: "Qualification result contains an invalid next-action decision." };
     }
+    const evidenceCount = task.result.evidenceCount;
+    if (typeof evidenceCount !== "number" || evidenceCount < 1 || decision.criteria?.hasEvidence !== true) {
+      return {
+        ok: false,
+        reason: "Qualification cannot be verified without source-backed prospect evidence.",
+      };
+    }
   }
 
   if (task.kind === "research") {
@@ -67,7 +79,7 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
       return { ok: false, reason: "Research result is missing the verified source website." };
     }
     if (typeof evidenceAdded !== "number" || evidenceAdded < 1) {
-      return { ok: false, reason: "Research cannot be verified successful without collected evidence." };
+      return { ok: false, reason: "Research cannot be verified successful without evidence." };
     }
   }
 
