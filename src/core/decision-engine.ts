@@ -60,14 +60,10 @@ export function planFollowUp(result?: Record<string, unknown>): FollowUpPlan | n
     };
   }
 
-  return {
-    action: "monitor",
-    title: `Monitor prospect ${prospectId}`,
-    description: "Keep the prospect in the pipeline without initiating outreach until stronger evidence is available.",
-    kind: "qualification",
-    assignedAgent: "analyst",
-    priority: "low",
-  };
+  // Monitoring is a terminal business decision for this task. Creating another
+  // qualification task from the same qualification result creates an unbounded
+  // follow-up chain when the prospect remains below the research threshold.
+  return null;
 }
 
 export function createFollowUpTask(
