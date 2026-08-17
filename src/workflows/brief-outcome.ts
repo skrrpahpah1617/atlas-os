@@ -8,7 +8,9 @@ export interface BriefOutcomeResult {
   missionId: string;
   researchTask: AtlasTask;
   writerTask: AtlasTask;
+  deliveryTask: AtlasTask;
   deliverable: string;
+  artifactPath: string;
 }
 
 async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<AtlasTask> {
@@ -44,7 +46,7 @@ export async function runBriefOutcomeWorkflow(
     brief.objective,
     {
       constraints: brief.constraints,
-      successCriteria: ["research verified", "client deliverable produced"],
+      successCriteria: ["research verified", "client deliverable produced", "delivery artifact created"],
       priority: "medium",
     },
   );
@@ -93,13 +95,38 @@ export async function runBriefOutcomeWorkflow(
       throw new Error("Writer stage did not produce a usable deliverable");
     }
 
+    const deliveryTask = atlas.createTask(
+      `Create delivery artifact: ${brief.projectName}`,
+      `Create a delivery-ready artifact for the verified ${brief.deliverableType}.`,
+      "high",
+      {
+        missionId: mission.id,
+        kind: "delivery",
+        assignedAgent: "operator",
+        input: {
+          projectName: brief.projectName,
+          deliverableType: brief.deliverableType,
+          content: deliverable,
+        },
+        maxAttempts: 1,
+      },
+    );
+
+    const completedDelivery = await executeCreatedTask(atlas, deliveryTask);
+    const artifact = completedDelivery.result?.artifact;
+    if (!artifact || typeof artifact !== "object" || typeof artifact.path !== "string" || artifact.path.trim().length === 0) {
+      throw new Error("Delivery stage did not produce a usable artifact path");
+    }
+
     atlas.updateMissionStatus(mission.id, "completed");
 
     return {
       missionId: mission.id,
       researchTask: completedResearch,
       writerTask: completedWriter,
+      deliveryTask: completedDelivery,
       deliverable,
+      artifactPath: artifact.path,
     };
   } catch (error) {
     const currentMission = atlas.getState().missions?.find((item) => item.id === mission.id);
