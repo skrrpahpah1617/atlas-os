@@ -156,6 +156,9 @@ export class AtlasCore {
   }
 
   updateTask(id: string, updates: Partial<Pick<AtlasTask, "title" | "description" | "priority">>): AtlasTask | null {
+    if (Object.prototype.hasOwnProperty.call(updates, "status")) {
+      throw new Error("Task status must be changed through the task execution lifecycle");
+    }
     const task = this.state.tasks.find((item) => item.id === id);
     if (!task) return null;
     if (updates.title !== undefined) {
