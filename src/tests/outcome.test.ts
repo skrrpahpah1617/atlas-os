@@ -16,7 +16,7 @@ async function runOutcomeTests(): Promise<void> {
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     capturedBodies.push(body);
     const messages = Array.isArray(body.messages) ? body.messages.map((item) => String((item as Record<string, unknown>).content ?? "")).join("\n") : "";
-    const content = messages.includes("Produce only the requested deliverable")
+    const content = messages.includes("Produce only the requested deliverable") || messages.includes("Write a short client report")
       ? "A polished, specific deliverable with enough detail to pass the substantial-output verification gate and serve as a client-ready result."
       : "The supplied evidence indicates that reliability should be a central theme. [Evidence 1] The available source supports this conclusion, while the evidence does not establish broader market claims or statistics. [Evidence 1] The writer should preserve that boundary and present remaining uncertainty clearly.";
     return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "content-type": "application/json" } });
@@ -39,9 +39,7 @@ async function runOutcomeTests(): Promise<void> {
 
   try {
     const analysisTask: AtlasTask = task({
-      title: "Analyze verified research",
-      description: "Synthesize verified evidence.",
-      kind: "analysis",
+      title: "Analyze verified research", description: "Synthesize verified evidence.", kind: "analysis",
       input: {
         brief: { projectName: "Market Report", objective: "Assess the buyer's needs", requirements: ["Identify the strongest needs"], constraints: [], audience: "Technology buyer", tone: "direct", deliverableType: "market report", successCriteria: ["research verified"], referenceUrls: ["https://example.com/source"] },
         research: { evidence: [{ source: "https://example.com/source", observation: "The buyer values reliability.", relevance: "Relevant to the objective." }, { source: "https://example.com/source", observation: "The buyer values clear implementation timelines.", relevance: "Relevant to the objective." }] },
@@ -57,8 +55,7 @@ async function runOutcomeTests(): Promise<void> {
         brief: "Create a concise market report for a technology services buyer.",
         research: { evidence: [{ source: "https://example.com/source", observation: "The buyer values reliability.", relevance: "Relevant." }] },
         analysis: { analysis: "The supplied evidence indicates that reliability should be a central theme of the report. The deliverable should explain this finding without adding unsupported market claims or statistics, and it should clearly distinguish the evidence-backed observation from any remaining uncertainty.", evidenceCount: 1, evidenceUsed: [{ source: "https://example.com/source", observation: "The buyer values reliability.", relevance: "Relevant." }] },
-        tone: "direct and professional",
-        deliverableType: "market report",
+        tone: "direct and professional", deliverableType: "market report",
       },
     });
     await writerAgent.run(writerTask);
