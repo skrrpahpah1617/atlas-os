@@ -1,6 +1,7 @@
 import type {
   AtlasEvent,
   AtlasMission,
+  AtlasMissionContext,
   AtlasState,
   AtlasTask,
   AtlasTaskKind,
@@ -40,6 +41,7 @@ export class AtlasCore {
       constraints?: string[];
       successCriteria?: string[];
       priority?: TaskPriority;
+      context?: AtlasMissionContext;
     } = {},
   ): AtlasMission {
     const normalizedTitle = title.trim();
@@ -57,6 +59,7 @@ export class AtlasCore {
       constraints: options.constraints ?? [],
       successCriteria: options.successCriteria ?? [],
       priority: options.priority ?? "medium",
+      context: options.context,
       status: "planned",
       createdAt: now,
       updatedAt: now,
@@ -66,6 +69,7 @@ export class AtlasCore {
     this.emit("mission.created", {
       missionId: mission.id,
       title: mission.title,
+      prospectId: mission.context?.prospectId,
     });
     this.persist();
 
@@ -120,6 +124,7 @@ export class AtlasCore {
     this.emit("mission.status_changed", {
       missionId: id,
       status,
+      prospectId: mission.context?.prospectId,
     });
     this.persist();
 
@@ -204,7 +209,7 @@ export class AtlasCore {
     task.updatedAt = new Date(now).toISOString();
 
     this.emit("task.claimed", {
-      taskId: task.id,
+      taskId: id,
       workerId: normalizedWorkerId,
       leaseExpiresAt: task.leaseExpiresAt,
     });
@@ -238,102 +243,3 @@ export class AtlasCore {
     const renewalTimer = setInterval(() => {
       this.renewTaskLease(task.id, normalizedWorkerId);
     }, renewalIntervalMs);
-
-    try {
-      await this.taskEngine.execute(storedTask);
-      return structuredClone(storedTask);
-    } finally {
-      clearInterval(renewalTimer);
-      storedTask.leaseOwner = undefined;
-      storedTask.leaseExpiresAt = undefined;
-      storedTask.updatedAt = new Date().toISOString();
-      this.persist();
-    }
-  }
-
-  renewTaskLease(id: string, workerId: string, leaseMs = ATLAS_CONFIG.limits.defaultTaskLeaseMs): boolean {
-    const normalizedWorkerId = workerId.trim();
-    if (!normalizedWorkerId) return false;
-
-    const task = this.state.tasks.find((item) => item.id === id);
-    if (!task || task.leaseOwner !== normalizedWorkerId) return false;
-
-    const currentExpiry = task.leaseExpiresAt ? Date.parse(task.leaseExpiresAt) : 0;
-    if (currentExpiry <= Date.now()) return false;
-
-    const duration = Math.max(1_000, leaseMs);
-    task.leaseExpiresAt = new Date(Date.now() + duration).toISOString();
-    task.updatedAt = new Date().toISOString();
-    this.emit("task.lease_renewed", {
-      taskId: id,
-      workerId: normalizedWorkerId,
-      leaseExpiresAt: task.leaseExpiresAt,
-    });
-    this.persist();
-    return true;
-  }
-
-  updateTask(
-    id: string,
-    updates: Partial<Pick<AtlasTask, "title" | "description" | "priority">>,
-  ): AtlasTask | null {
-    if (Object.prototype.hasOwnProperty.call(updates, "status")) {
-      throw new Error("Task status must be changed through the task execution lifecycle");
-    }
-
-    const task = this.state.tasks.find((item) => item.id === id);
-
-    if (!task) {
-      return null;
-    }
-
-    Object.assign(task, updates);
-    task.updatedAt = new Date().toISOString();
-
-    this.emit("task.updated", {
-      taskId: task.id,
-      updates,
-    });
-
-    this.persist();
-
-    return structuredClone(task);
-  }
-
-  async runPendingTasks(limit = 10, missionId?: string): Promise<AtlasTask[]> {
-    const { TaskScheduler } = await import("./scheduler");
-    const scheduler = new TaskScheduler(this, {
-      maxTasksPerCycle: limit,
-      missionId,
-    });
-
-    return scheduler.runCycle();
-  }
-
-  emit(
-    type: string,
-    payload: Record<string, unknown> = {},
-  ): AtlasEvent {
-    const event: AtlasEvent = {
-      id: crypto.randomUUID(),
-      type,
-      timestamp: new Date().toISOString(),
-      payload,
-    };
-
-    this.state.events.push(event);
-    if (this.state.events.length > ATLAS_CONFIG.limits.maxEvents) {
-      this.state.events.splice(
-        0,
-        this.state.events.length - ATLAS_CONFIG.limits.maxEvents,
-      );
-    }
-    this.persist();
-
-    return structuredClone(event);
-  }
-
-  private persist(): void {
-    saveState(this.state);
-  }
-}
