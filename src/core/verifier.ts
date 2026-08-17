@@ -61,6 +61,8 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     if (candidate.mimeType !== "text/markdown") return { ok: false, reason: "Delivery artifact must be a Markdown document." };
     if (typeof candidate.content !== "string" || candidate.content.trim().length < 100) return { ok: false, reason: "Delivery artifact is missing substantial content." };
     if (typeof candidate.byteLength !== "number" || candidate.byteLength <= 0) return { ok: false, reason: "Delivery artifact is missing a valid byte length." };
+    const qualityGate = candidate.qualityGate;
+    if (!qualityGate || typeof qualityGate !== "object" || (qualityGate as Record<string, unknown>).passed !== true) return { ok: false, reason: "Delivery is blocked until the independent customer quality gate passes." };
   }
 
   return { ok: true };
