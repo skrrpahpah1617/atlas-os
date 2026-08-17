@@ -113,6 +113,33 @@ export class AtlasCore {
     }
   }
 
+  async runPendingTasks(limit = 1, missionId?: string): Promise<number> {
+    if (!Number.isInteger(limit) || limit < 1) throw new Error("Task execution limit must be a positive integer");
+    const normalizedMissionId = missionId?.trim() || undefined;
+    const pending = this.state.tasks
+      .filter((task) => task.status === "pending")
+      .filter((task) => !normalizedMissionId || task.missionId === normalizedMissionId)
+      .filter((task) => !task.nextAttemptAt || Date.parse(task.nextAttemptAt) <= Date.now())
+      .sort((a, b) => {
+        const priority = { critical: 4, high: 3, medium: 2, low: 1 } as const;
+        return (priority[b.priority] - priority[a.priority]) || a.createdAt.localeCompare(b.createdAt);
+      })
+      .slice(0, limit);
+
+    let executed = 0;
+    for (const candidate of pending) {
+      const claimed = this.claimTask(candidate.id, "atlas-runner");
+      if (!claimed) continue;
+      try {
+        await this.executeTask(claimed, "atlas-runner");
+      } catch {
+        // TaskEngine records retry/failure state; mission control inspects the persisted state.
+      }
+      executed += 1;
+    }
+    return executed;
+  }
+
   renewTaskLease(id: string, workerId: string, leaseTokenOrMs: string | number, leaseMs = ATLAS_CONFIG.limits.defaultTaskLeaseMs): boolean {
     const normalizedWorkerId = workerId.trim();
     if (!normalizedWorkerId) return false;
