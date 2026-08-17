@@ -44,7 +44,7 @@ async function run(): Promise<void> {
   assert.equal(task.result?.evidenceAdded, 3);
   assert.equal(Array.isArray(task.result?.sources), true);
   assert.equal(Array.isArray(task.result?.evidence), true);
-  assert.equal(task.result?.website, "https://example.com");
+  assert.equal(task.result?.website, "https://example.com/");
 
   const invalidTask: AtlasTask = {
     ...task,
