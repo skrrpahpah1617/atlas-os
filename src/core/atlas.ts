@@ -200,6 +200,7 @@ export class AtlasCore {
     }
 
     task.leaseOwner = normalizedWorkerId;
+    task.leaseToken = crypto.randomUUID();
     task.leaseExpiresAt = new Date(now + duration).toISOString();
     task.updatedAt = new Date(now).toISOString();
 
@@ -218,50 +219,64 @@ export class AtlasCore {
     if (!normalizedWorkerId) throw new Error("Worker ID is required for task execution");
 
     const storedTask = this.state.tasks.find((item) => item.id === task.id);
-
-    if (!storedTask) {
-      throw new Error(`Task not found: ${task.id}`);
-    }
+    if (!storedTask) throw new Error(`Task not found: ${task.id}`);
 
     const leaseExpiresAt = storedTask.leaseExpiresAt ? Date.parse(storedTask.leaseExpiresAt) : 0;
     if (
       storedTask.leaseOwner !== normalizedWorkerId ||
+      storedTask.leaseToken !== task.leaseToken ||
+      !task.leaseToken ||
       leaseExpiresAt <= Date.now()
     ) {
       throw new Error(`Task lease is not valid for execution: ${task.id}`);
     }
 
+    const executionToken = task.leaseToken;
     const renewalIntervalMs = Math.max(
       1_000,
       Math.floor(Math.max(1_000, leaseExpiresAt - Date.now()) / LEASE_RENEWAL_INTERVAL_DIVISOR),
     );
     const renewalTimer = setInterval(() => {
-      this.renewTaskLease(task.id, normalizedWorkerId);
+      this.renewTaskLease(task.id, normalizedWorkerId, executionToken);
     }, renewalIntervalMs);
 
     try {
       await this.taskEngine.execute(storedTask);
+      if (storedTask.leaseOwner !== normalizedWorkerId || storedTask.leaseToken !== executionToken) {
+        throw new Error(`Task execution fencing token is no longer valid: ${task.id}`);
+      }
       return structuredClone(storedTask);
     } finally {
       clearInterval(renewalTimer);
-      storedTask.leaseOwner = undefined;
-      storedTask.leaseExpiresAt = undefined;
-      storedTask.updatedAt = new Date().toISOString();
-      this.persist();
+      if (storedTask.leaseOwner === normalizedWorkerId && storedTask.leaseToken === executionToken) {
+        storedTask.leaseOwner = undefined;
+        storedTask.leaseToken = undefined;
+        storedTask.leaseExpiresAt = undefined;
+        storedTask.updatedAt = new Date().toISOString();
+        this.persist();
+      }
     }
   }
 
-  renewTaskLease(id: string, workerId: string, leaseMs = ATLAS_CONFIG.limits.defaultTaskLeaseMs): boolean {
+  renewTaskLease(
+    id: string,
+    workerId: string,
+    leaseTokenOrMs: string | number,
+    leaseMs = ATLAS_CONFIG.limits.defaultTaskLeaseMs,
+  ): boolean {
     const normalizedWorkerId = workerId.trim();
     if (!normalizedWorkerId) return false;
 
     const task = this.state.tasks.find((item) => item.id === id);
     if (!task || task.leaseOwner !== normalizedWorkerId) return false;
 
-    const currentExpiry = task.leaseExpiresAt ? Date.parse(task.leaseExpiresAt) : 0;
-    if (currentExpiry <= Date.now()) return false;
+    const token = typeof leaseTokenOrMs === "string" ? leaseTokenOrMs : task.leaseToken;
+    const duration = typeof leaseTokenOrMs === "number"
+      ? Math.max(1_000, leaseTokenOrMs)
+      : Math.max(1_000, leaseMs);
 
-    const duration = Math.max(1_000, leaseMs);
+    if (!token || task.leaseToken !== token) return false;
+
     task.leaseExpiresAt = new Date(Date.now() + duration).toISOString();
     task.updatedAt = new Date().toISOString();
     this.emit("task.lease_renewed", {

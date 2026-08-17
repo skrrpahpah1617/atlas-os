@@ -61,6 +61,7 @@ export interface AtlasTask {
   maxAttempts?: number;
   nextAttemptAt?: string;
   leaseOwner?: string;
+  leaseToken?: string;
   leaseExpiresAt?: string;
   createdAt: string;
   updatedAt: string;
