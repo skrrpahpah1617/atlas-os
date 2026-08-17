@@ -32,9 +32,9 @@ async function runDiscoveryTests(): Promise<void> {
             snippet: "valid",
           },
           {
-            title: "Duplicate",
-            url: "https://example.com/",
-            snippet: "duplicate",
+            title: "Same business, different page",
+            url: "https://www.example.com/about",
+            snippet: "duplicate business domain",
           },
           {
             title: "Malformed",
@@ -56,9 +56,27 @@ async function runDiscoveryTests(): Promise<void> {
     provider,
   );
 
-  assert.equal(result.candidates.length, 1, "discovery must deduplicate and reject malformed URLs");
+  assert.equal(result.candidates.length, 1, "discovery must deduplicate equivalent business domains and reject malformed URLs");
   assert.equal(result.candidates[0]?.url, "https://example.com/");
   assert.equal(result.candidates[0]?.source, "test-provider");
+
+  const supplied = await discoverCandidates(
+    {
+      candidates: [
+        { url: "https://www.client.example/contact", title: "Client" },
+        { url: "https://client.example/about", title: "Duplicate client" },
+      ],
+      limit: 10,
+    },
+    {
+      async search(query) {
+        return { query, source: "unused", results: [] };
+      },
+    },
+  );
+
+  assert.equal(supplied.candidates.length, 1, "supplied candidates must also deduplicate by business domain");
+  assert.equal(supplied.candidates[0]?.url, "https://www.client.example/contact");
 
   console.log("ATLAS discovery tests passed");
 }

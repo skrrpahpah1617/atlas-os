@@ -40,6 +40,27 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     }
   }
 
+  if (task.kind === "qualification") {
+    const prospectId = task.result.prospectId;
+    const qualification = task.result.qualification;
+    if (typeof prospectId !== "string" || !prospectId.trim()) {
+      return { ok: false, reason: "Qualification result is missing the prospect identifier." };
+    }
+    if (!qualification || typeof qualification !== "object") {
+      return { ok: false, reason: "Qualification result is missing the structured qualification decision." };
+    }
+    const decision = qualification as { score?: unknown; qualified?: unknown; decision?: { action?: unknown } };
+    if (typeof decision.score !== "number" || decision.score < 0 || decision.score > 100) {
+      return { ok: false, reason: "Qualification result contains an invalid score." };
+    }
+    if (typeof decision.qualified !== "boolean") {
+      return { ok: false, reason: "Qualification result is missing a boolean qualified decision." };
+    }
+    if (!decision.decision || !["outreach", "research", "monitor", "reject"].includes(String(decision.decision.action))) {
+      return { ok: false, reason: "Qualification result contains an invalid next-action decision." };
+    }
+  }
+
   if (task.kind === "research") {
     const evidenceAdded = task.result.evidenceAdded;
     if (typeof task.result.website !== "string" || task.result.website.trim().length === 0) {

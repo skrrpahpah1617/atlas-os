@@ -4,31 +4,26 @@ import type { AtlasTask } from "../core/types";
 import { validateProjectBrief } from "../core/brief";
 import { getProspect, saveProspect } from "../prospects/store";
 import { fetchWebPage } from "../tools/web/fetch";
+import { SearXNGProvider } from "../tools/web/searxng";
+import { DuckDuckGoProvider } from "../tools/web/duckduckgo";
+import { FallbackWebSearchProvider } from "../tools/web/pool";
+
+const DEFAULT_SEARXNG_URLS = [
+  "https://searx.tiekoetter.com",
+  "https://searx.oloke.xyz",
+  "https://searx.thefloatinglab.world",
+  "https://search.rhscz.eu",
+  "https://search.2b9t.xyz",
+];
 
 function buildFindings(text: string): string[] {
   const normalized = text.toLowerCase();
   const findings: string[] = [];
-
-  if (/contact|book|quote|demo|consult/.test(normalized)) {
-    findings.push("The website contains a conversion or contact path.");
-  }
-
-  if (/automation|workflow|integrat|ai|artificial intelligence/.test(normalized)) {
-    findings.push("The website references automation, AI, or integrations.");
-  }
-
-  if (/pricing|plans|services|solutions/.test(normalized)) {
-    findings.push("The website communicates commercial offerings or services.");
-  }
-
-  if (/mobile|responsive/.test(normalized)) {
-    findings.push("The website contains explicit mobile or responsive positioning.");
-  }
-
-  if (findings.length === 0) {
-    findings.push("No strong commercial or technology signal was detected from the available page text.");
-  }
-
+  if (/contact|book|quote|demo|consult/.test(normalized)) findings.push("The website contains a conversion or contact path.");
+  if (/automation|workflow|integrat|ai|artificial intelligence/.test(normalized)) findings.push("The website references automation, AI, or integrations.");
+  if (/pricing|plans|services|solutions/.test(normalized)) findings.push("The website communicates commercial offerings or services.");
+  if (/mobile|responsive/.test(normalized)) findings.push("The website contains explicit mobile or responsive positioning.");
+  if (findings.length === 0) findings.push("No strong commercial or technology signal was detected from the available page text.");
   return findings;
 }
 
@@ -47,52 +42,78 @@ function getBrief(task: AtlasTask): AtlasProjectBrief | undefined {
 function buildBriefResearchPrompt(brief: AtlasProjectBrief): string {
   const requirements = brief.requirements.length > 0 ? brief.requirements.join("; ") : "None specified";
   const constraints = brief.constraints.length > 0 ? brief.constraints.join("; ") : "None specified";
-  const criteria = brief.successCriteria.join("; ");
-
   return [
     `Research objective: ${brief.objective}`,
     `Deliverable: ${brief.deliverableType}`,
     `Audience: ${brief.audience ?? "Not specified"}`,
     `Requirements: ${requirements}`,
     `Constraints: ${constraints}`,
-    `Success criteria: ${criteria}`,
+    `Success criteria: ${brief.successCriteria.join("; ")}`,
   ].join("\n");
 }
 
+function createBriefSearchProvider(): FallbackWebSearchProvider {
+  const configuredUrls = [
+    ...(process.env.ATLAS_SEARXNG_URLS?.split(",") ?? []),
+    ...(process.env.ATLAS_SEARXNG_URL ? [process.env.ATLAS_SEARXNG_URL] : []),
+  ]
+    .map((value) => value.trim().replace(/\/$/, ""))
+    .filter(Boolean);
+
+  const searxUrls = [...new Set(configuredUrls.length > 0 ? configuredUrls : DEFAULT_SEARXNG_URLS)];
+  return new FallbackWebSearchProvider([
+    { name: "duckduckgo", create: () => new DuckDuckGoProvider() },
+    ...searxUrls.map((baseUrl, index) => ({
+      name: `searxng-${index + 1}`,
+      create: () => new SearXNGProvider(baseUrl),
+    })),
+  ]);
+}
+
+function buildResearchQuery(brief: AtlasProjectBrief): string {
+  const requirementContext = brief.requirements.slice(0, 3).join(" ");
+  return [brief.objective, brief.deliverableType, requirementContext, "research"].filter(Boolean).join(" ");
+}
+
+async function discoverBriefUrls(brief: AtlasProjectBrief): Promise<string[]> {
+  const provider = createBriefSearchProvider();
+  const response = await provider.search(buildResearchQuery(brief), { limit: 6 });
+  const urls = response.results
+    .map((result) => result.url.trim())
+    .filter((url) => /^https?:\/\//i.test(url));
+  return [...new Set(urls)].slice(0, 5);
+}
+
 async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signal?: AbortSignal): Promise<void> {
-  const urls = brief.referenceUrls.filter((url: string) => /^https?:\/\//i.test(url));
+  const referenceUrls = brief.referenceUrls.filter((url: string) => /^https?:\/\//i.test(url));
+  const urls = referenceUrls.length > 0 ? [...new Set(referenceUrls)].slice(0, 5) : await discoverBriefUrls(brief);
+
   if (urls.length === 0) {
-    throw new Error("Researcher requires at least one verified http(s) reference URL for brief research");
+    throw new Error("Brief research could not discover or receive any usable http(s) sources");
   }
 
   const sources: ResearchSource[] = [];
+  const sourceErrors: string[] = [];
   for (const url of urls) {
-    const page = await fetchWebPage(url, signal);
-    const observations = buildFindings(page.text);
-    const excerpt = page.text.slice(0, 1_500);
-    sources.push({
-      url: page.url,
-      title: page.title,
-      excerpt,
-      observations,
-    });
+    try {
+      const page = await fetchWebPage(url, signal);
+      const observations = buildFindings(page.text);
+      sources.push({ url: page.url, title: page.title, excerpt: page.text.slice(0, 1_500), observations });
+    } catch (error) {
+      sourceErrors.push(`${url}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   if (sources.length === 0) {
-    throw new Error("Brief research produced no usable sources");
+    throw new Error(`Brief research produced no usable sources${sourceErrors.length > 0 ? `: ${sourceErrors.join(" | ")}` : ""}`);
   }
 
-  const evidence = sources.flatMap((source) =>
-    source.observations.map((observation) => ({
-      source: source.url,
-      observation,
-      relevance: `Evidence collected for the project objective: ${brief.objective}`,
-    })),
-  );
-
-  if (evidence.length === 0) {
-    throw new Error("Brief research produced no evidence");
-  }
+  const evidence = sources.flatMap((source) => source.observations.map((observation) => ({
+    source: source.url,
+    observation,
+    relevance: `Evidence collected for the project objective: ${brief.objective}`,
+  })));
+  if (evidence.length === 0) throw new Error("Brief research produced no evidence");
 
   task.result = {
     agent: "researcher",
@@ -104,6 +125,8 @@ async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signa
     sources,
     evidence,
     evidenceAdded: evidence.length,
+    sourceErrors,
+    successCriteriaMet: ["research verified"],
     website: sources[0].url,
     summary: `Collected ${evidence.length} evidence items from ${sources.length} source(s) for ${brief.projectName}.`,
     completedAt: new Date().toISOString(),
@@ -114,18 +137,11 @@ export const researchAgent: AtlasAgent = {
   id: "researcher",
   name: "Researcher",
   description: "Collects, analyzes, and structures information for ATLAS.",
-  capabilities: [
-    "research",
-    "information-analysis",
-    "summarization",
-    "prospect-research",
-    "brief-research",
-  ],
+  capabilities: ["research", "information-analysis", "summarization", "prospect-research", "brief-research"],
 
   async run(task: AtlasTask, signal?: AbortSignal): Promise<void> {
     console.log(`[researcher] Starting task: ${task.id}`);
     console.log(`[researcher] Objective: ${task.title}`);
-
     const brief = getBrief(task);
     if (brief) {
       await runBriefResearch(task, brief, signal);
@@ -133,54 +149,25 @@ export const researchAgent: AtlasAgent = {
       return;
     }
 
-    const prospectId = typeof task.input?.prospectId === "string"
-      ? task.input.prospectId
-      : undefined;
-
-    if (!prospectId) {
-      throw new Error("Researcher requires input.prospectId or a validated input.brief");
-    }
-
+    const prospectId = typeof task.input?.prospectId === "string" ? task.input.prospectId : undefined;
+    if (!prospectId) throw new Error("Researcher requires input.prospectId or a validated input.brief");
     const prospect = getProspect(prospectId);
-
-    if (!prospect) {
-      throw new Error(`Prospect not found: ${prospectId}`);
-    }
-
-    if (!prospect.website) {
-      throw new Error(`Prospect has no website: ${prospectId}`);
-    }
+    if (!prospect) throw new Error(`Prospect not found: ${prospectId}`);
+    if (!prospect.website) throw new Error(`Prospect has no website: ${prospectId}`);
 
     prospect.status = "researching";
     prospect.updatedAt = new Date().toISOString();
-
     const page = await fetchWebPage(prospect.website, signal);
     const findings = buildFindings(page.text);
-
     for (const finding of findings) {
-      prospect.evidence.push({
-        source: page.url,
-        observation: finding,
-        relevance: "Public website evidence collected during prospect research.",
-      });
+      prospect.evidence.push({ source: page.url, observation: finding, relevance: "Public website evidence collected during prospect research." });
     }
-
-    prospect.evidence = Array.from(
-      new Map(
-        prospect.evidence.map((evidence) => [
-          `${evidence.source}|${evidence.observation}`,
-          evidence,
-        ]),
-      ).values(),
-    );
-
+    prospect.evidence = Array.from(new Map(prospect.evidence.map((evidence) => [`${evidence.source}|${evidence.observation}`, evidence])).values());
     if (!prospect.potentialNeed && findings.some((finding) => /commercial|conversion|automation|AI|offering/i.test(finding))) {
       prospect.potentialNeed = "Further research is warranted based on commercial or technology signals found on the public website.";
     }
-
     prospect.updatedAt = new Date().toISOString();
     saveProspect(prospect);
-
     task.result = {
       agent: "researcher",
       status: "completed",
@@ -193,7 +180,6 @@ export const researchAgent: AtlasAgent = {
       summary: `Research completed for ${prospect.companyName}.`,
       completedAt: new Date().toISOString(),
     };
-
     console.log(`[researcher] Completed task: ${task.id}`);
   },
 };

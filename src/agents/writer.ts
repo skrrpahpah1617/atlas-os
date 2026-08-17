@@ -2,49 +2,53 @@ import type { AtlasAgent } from "./registry";
 import type { AtlasTask } from "../core/types";
 import { createConfiguredLlmClient } from "../tools/llm/client";
 
-function stringInput(task: AtlasTask, key: string): string | undefined {
+function inputText(task: AtlasTask, key: string): string | undefined {
   const value = task.input?.[key];
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-function serializeResearch(task: AtlasTask): string {
-  const value = task.input?.research;
   if (typeof value === "string" && value.trim()) return value.trim();
   if (value && typeof value === "object") return JSON.stringify(value, null, 2);
-  return "No separate research package was supplied. Use only facts explicitly present in the brief.";
+  return undefined;
+}
+
+function serializeResearch(task: AtlasTask): { text: string; evidenceCount: number } {
+  const value = task.input?.research;
+  if (!value) throw new Error("Writer requires verified research from the research stage");
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text) throw new Error("Writer requires non-empty verified research");
+    return { text, evidenceCount: 1 };
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const evidence = Array.isArray(record.evidence) ? record.evidence : [];
+    if (evidence.length < 1) throw new Error("Writer requires research containing verified evidence");
+    return { text: JSON.stringify(value, null, 2), evidenceCount: evidence.length };
+  }
+  throw new Error("Writer requires a usable verified research package");
 }
 
 export const writerAgent: AtlasAgent = {
   id: "writer",
   name: "Writer",
   description: "Turns a client brief and verified research into polished, natural deliverables.",
-  capabilities: [
-    "writing",
-    "content-generation",
-    "editorial-review",
-    "humanized-output",
-    "brief-to-deliverable",
-  ],
+  capabilities: ["writing", "content-generation", "editorial-review", "humanized-output", "brief-to-deliverable"],
 
   async run(task: AtlasTask, signal?: AbortSignal): Promise<void> {
-    const brief = stringInput(task, "brief") ?? task.description?.trim();
+    const brief = inputText(task, "brief") ?? task.description?.trim();
     if (!brief) throw new Error("Writer requires input.brief or a task description");
-
     const research = serializeResearch(task);
-    const tone = stringInput(task, "tone") ?? "natural, confident, professional, and appropriate for the intended audience";
-    const deliverableType = stringInput(task, "deliverableType") ?? "client-ready written deliverable";
+    const tone = inputText(task, "tone") ?? "natural, confident, professional, and appropriate for the intended audience";
+    const deliverableType = inputText(task, "deliverableType") ?? "client-ready written deliverable";
 
     const client = createConfiguredLlmClient();
     const content = await client.complete(
       [
         {
           role: "system",
-          content:
-            "You are ATLAS's senior editorial writer. Produce original, useful work from the supplied client brief and research. Write naturally and specifically, not like a generic chatbot. Avoid filler, repetitive headings, canned introductions, exaggerated claims, and meta-commentary about being an AI. Preserve facts and source boundaries exactly; never invent research, statistics, quotes, clients, or credentials. Prefer clear human prose, varied sentence rhythm, concrete details, and appropriate judgment. The output should be ready for a human professional to review and deliver.",
+          content: "You are ATLAS's senior editorial writer. Produce original, useful work from the supplied client brief and verified research. Write naturally and specifically, not like a generic chatbot. Avoid filler, repetitive headings, canned introductions, exaggerated claims, and meta-commentary about being an AI. Preserve facts and source boundaries exactly; never invent research, statistics, quotes, clients, or credentials. Prefer clear human prose, varied sentence rhythm, concrete details, and appropriate judgment. The output should be ready for a human professional to review and deliver.",
         },
         {
           role: "user",
-          content: `CLIENT BRIEF:\n${brief}\n\nVERIFIED RESEARCH:\n${research}\n\nREQUESTED DELIVERABLE:\n${deliverableType}\n\nTONE:\n${tone}\n\nProduce only the requested deliverable. Make it specific to this brief and research, fact-grounded, natural, and polished.`,
+          content: `CLIENT BRIEF:\n${brief}\n\nVERIFIED RESEARCH:\n${research.text}\n\nREQUESTED DELIVERABLE:\n${deliverableType}\n\nTONE:\n${tone}\n\nProduce only the requested deliverable. Make it specific to this brief and research, fact-grounded, natural, and polished.`,
         },
       ],
       signal,
@@ -58,7 +62,9 @@ export const writerAgent: AtlasAgent = {
       tone,
       content,
       wordCount: content.split(/\s+/).filter(Boolean).length,
-      summary: `Produced a client-ready ${deliverableType.toLowerCase()} from the supplied brief and research.`,
+      researchEvidenceCount: research.evidenceCount,
+      successCriteriaMet: ["client deliverable produced"],
+      summary: `Produced a client-ready ${deliverableType.toLowerCase()} from the supplied brief and verified research.`,
       completedAt: new Date().toISOString(),
     };
   },

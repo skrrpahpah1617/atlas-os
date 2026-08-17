@@ -10,33 +10,9 @@ interface ProviderState {
   cooldownUntil: number;
 }
 
-const providerState = new Map<string, ProviderState>();
 const COOLDOWN_BASE_MS = 5_000;
 const COOLDOWN_MAX_MS = 5 * 60_000;
 const DEFAULT_TIMEOUT_MS = 15_000;
-
-function getState(name: string): ProviderState {
-  const state = providerState.get(name) ?? { failures: 0, cooldownUntil: 0 };
-  providerState.set(name, state);
-  return state;
-}
-
-function markFailure(name: string): void {
-  const state = getState(name);
-  state.failures += 1;
-  state.cooldownUntil = Date.now() + Math.min(
-    COOLDOWN_MAX_MS,
-    COOLDOWN_BASE_MS * 2 ** Math.max(0, state.failures - 1),
-  );
-}
-
-function markSuccess(name: string): void {
-  providerState.set(name, { failures: 0, cooldownUntil: 0 });
-}
-
-function isAvailable(name: string): boolean {
-  return getState(name).cooldownUntil <= Date.now();
-}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -94,7 +70,32 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T
 }
 
 export class FallbackWebSearchProvider implements WebSearchProvider {
+  private readonly providerState = new Map<string, ProviderState>();
+
   constructor(private readonly factories: WebSearchProviderFactory[]) {}
+
+  private getState(name: string): ProviderState {
+    const state = this.providerState.get(name) ?? { failures: 0, cooldownUntil: 0 };
+    this.providerState.set(name, state);
+    return state;
+  }
+
+  private markFailure(name: string): void {
+    const state = this.getState(name);
+    state.failures += 1;
+    state.cooldownUntil = Date.now() + Math.min(
+      COOLDOWN_MAX_MS,
+      COOLDOWN_BASE_MS * 2 ** Math.max(0, state.failures - 1),
+    );
+  }
+
+  private markSuccess(name: string): void {
+    this.providerState.set(name, { failures: 0, cooldownUntil: 0 });
+  }
+
+  private isAvailable(name: string): boolean {
+    return this.getState(name).cooldownUntil <= Date.now();
+  }
 
   async search(
     query: string,
@@ -108,7 +109,7 @@ export class FallbackWebSearchProvider implements WebSearchProvider {
     };
 
     for (const factory of this.factories) {
-      if (!isAvailable(factory.name)) continue;
+      if (!this.isAvailable(factory.name)) continue;
 
       try {
         const provider = factory.create();
@@ -119,15 +120,15 @@ export class FallbackWebSearchProvider implements WebSearchProvider {
         const response = normalizeResponse(query, factory.name, rawResponse);
 
         if (response.results.length > 0) {
-          markSuccess(factory.name);
+          this.markSuccess(factory.name);
           return response;
         }
 
-        markSuccess(factory.name);
+        this.markSuccess(factory.name);
       } catch (error) {
         const message = errorMessage(error);
         errors.push(`${factory.name}: ${message}`);
-        markFailure(factory.name);
+        this.markFailure(factory.name);
       }
     }
 

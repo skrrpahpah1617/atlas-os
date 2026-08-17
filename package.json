@@ -8,11 +8,14 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/tests/core.test.ts && tsx src/tests/discovery.test.ts && tsx src/tests/outcome.test.ts && tsx src/tests/brief-research.test.ts",
+    "test": "tsx src/tests/core.test.ts && tsx src/tests/discovery.test.ts && tsx src/tests/outcome.test.ts && tsx src/tests/brief-research.test.ts && tsx src/tests/brief-outcome.test.ts && tsx src/tests/qualification-verification.test.ts && tsx src/tests/web-search-pool.test.ts",
     "test:core": "tsx src/tests/core.test.ts",
     "test:discovery": "tsx src/tests/discovery.test.ts",
     "test:outcome": "tsx src/tests/outcome.test.ts",
     "test:brief-research": "tsx src/tests/brief-research.test.ts",
+    "test:brief-outcome": "tsx src/tests/brief-outcome.test.ts",
+    "test:qualification-verification": "tsx src/tests/qualification-verification.test.ts",
+    "test:web-search-pool": "tsx src/tests/web-search-pool.test.ts",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
@@ -28,7 +31,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.1",
     "tailwindcss": "^4",
-    "tsx": "^4.20.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "tsx": "^4.20.3"
   }
 }
