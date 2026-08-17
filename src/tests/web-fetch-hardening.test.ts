@@ -3,6 +3,12 @@ import { fetchWebPage } from "../tools/web/fetch";
 
 async function run(): Promise<void> {
   await assert.rejects(
+    () => fetchWebPage("file:///etc/passwd"),
+    /unsupported protocol/,
+    "non-http protocols must be blocked before network access",
+  );
+
+  await assert.rejects(
     () => fetchWebPage("http://127.0.0.1:8080/"),
     /private or loopback address/,
     "direct loopback targets must be blocked before network access",
