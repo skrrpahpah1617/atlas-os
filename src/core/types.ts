@@ -34,6 +34,11 @@ export type AtlasAgentId =
   | "operator"
   | "writer";
 
+export interface AtlasMissionContext {
+  prospectId?: string;
+  clientCompany?: string;
+}
+
 export interface AtlasMission {
   id: string;
   title: string;
@@ -42,6 +47,7 @@ export interface AtlasMission {
   successCriteria: string[];
   priority: TaskPriority;
   status: MissionStatus;
+  context?: AtlasMissionContext;
   createdAt: string;
   updatedAt: string;
 }
