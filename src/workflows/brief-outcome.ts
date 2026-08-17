@@ -22,16 +22,14 @@ async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<At
   if (completed.status !== "completed") throw new Error(`Outcome task did not complete: ${task.id}`);
 
   const verification = verifyTaskResult(completed);
-  if (!verification.ok) {
-    throw new Error(`Outcome task verification failed: ${verification.reason}`);
-  }
-
+  if (!verification.ok) throw new Error(`Outcome task verification failed: ${verification.reason}`);
   return completed;
 }
 
 export async function runBriefOutcomeWorkflow(
   input: unknown,
   atlas: AtlasCore = new AtlasCore(),
+  context: { prospectId?: string; clientCompany?: string } = {},
 ): Promise<BriefOutcomeResult> {
   const validation = validateProjectBrief(input);
   if (!validation.valid || !validation.brief) {
@@ -46,6 +44,7 @@ export async function runBriefOutcomeWorkflow(
       constraints: brief.constraints,
       successCriteria: ["research verified", "client deliverable produced"],
       priority: "medium",
+      context,
     },
   );
   atlas.updateMissionStatus(mission.id, "running");
@@ -103,9 +102,7 @@ export async function runBriefOutcomeWorkflow(
     };
   } catch (error) {
     const currentMission = atlas.getState().missions?.find((item) => item.id === mission.id);
-    if (currentMission?.status === "running") {
-      atlas.updateMissionStatus(mission.id, "failed");
-    }
+    if (currentMission?.status === "running") atlas.updateMissionStatus(mission.id, "failed");
     throw error;
   }
 }

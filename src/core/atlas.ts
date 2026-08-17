@@ -7,6 +7,7 @@ import type {
   AtlasAgentId,
   TaskPriority,
   MissionStatus,
+  AtlasMissionContext,
 } from "./types";
 import { TaskEngine } from "./task-engine";
 import { loadState, saveState } from "../data/store";
@@ -40,6 +41,7 @@ export class AtlasCore {
       constraints?: string[];
       successCriteria?: string[];
       priority?: TaskPriority;
+      context?: AtlasMissionContext;
     } = {},
   ): AtlasMission {
     const normalizedTitle = title.trim();
@@ -57,6 +59,7 @@ export class AtlasCore {
       constraints: options.constraints ?? [],
       successCriteria: options.successCriteria ?? [],
       priority: options.priority ?? "medium",
+      context: options.context,
       status: "planned",
       createdAt: now,
       updatedAt: now,
@@ -66,6 +69,7 @@ export class AtlasCore {
     this.emit("mission.created", {
       missionId: mission.id,
       title: mission.title,
+      prospectId: mission.context?.prospectId,
     });
     this.persist();
 
@@ -120,6 +124,7 @@ export class AtlasCore {
     this.emit("mission.status_changed", {
       missionId: id,
       status,
+      prospectId: mission.context?.prospectId,
     });
     this.persist();
 
@@ -204,7 +209,7 @@ export class AtlasCore {
     task.updatedAt = new Date(now).toISOString();
 
     this.emit("task.claimed", {
-      taskId: task.id,
+      taskId: id,
       workerId: normalizedWorkerId,
       leaseExpiresAt: task.leaseExpiresAt,
     });
@@ -218,16 +223,10 @@ export class AtlasCore {
     if (!normalizedWorkerId) throw new Error("Worker ID is required for task execution");
 
     const storedTask = this.state.tasks.find((item) => item.id === task.id);
-
-    if (!storedTask) {
-      throw new Error(`Task not found: ${task.id}`);
-    }
+    if (!storedTask) throw new Error(`Task not found: ${task.id}`);
 
     const leaseExpiresAt = storedTask.leaseExpiresAt ? Date.parse(storedTask.leaseExpiresAt) : 0;
-    if (
-      storedTask.leaseOwner !== normalizedWorkerId ||
-      leaseExpiresAt <= Date.now()
-    ) {
+    if (storedTask.leaseOwner !== normalizedWorkerId || leaseExpiresAt <= Date.now()) {
       throw new Error(`Task lease is not valid for execution: ${task.id}`);
     }
 
@@ -282,19 +281,11 @@ export class AtlasCore {
     }
 
     const task = this.state.tasks.find((item) => item.id === id);
-
-    if (!task) {
-      return null;
-    }
+    if (!task) return null;
 
     Object.assign(task, updates);
     task.updatedAt = new Date().toISOString();
-
-    this.emit("task.updated", {
-      taskId: task.id,
-      updates,
-    });
-
+    this.emit("task.updated", { taskId: task.id, updates });
     this.persist();
 
     return structuredClone(task);
@@ -302,18 +293,11 @@ export class AtlasCore {
 
   async runPendingTasks(limit = 10, missionId?: string): Promise<AtlasTask[]> {
     const { TaskScheduler } = await import("./scheduler");
-    const scheduler = new TaskScheduler(this, {
-      maxTasksPerCycle: limit,
-      missionId,
-    });
-
+    const scheduler = new TaskScheduler(this, { maxTasksPerCycle: limit, missionId });
     return scheduler.runCycle();
   }
 
-  emit(
-    type: string,
-    payload: Record<string, unknown> = {},
-  ): AtlasEvent {
+  emit(type: string, payload: Record<string, unknown> = {}): AtlasEvent {
     const event: AtlasEvent = {
       id: crypto.randomUUID(),
       type,
@@ -323,13 +307,9 @@ export class AtlasCore {
 
     this.state.events.push(event);
     if (this.state.events.length > ATLAS_CONFIG.limits.maxEvents) {
-      this.state.events.splice(
-        0,
-        this.state.events.length - ATLAS_CONFIG.limits.maxEvents,
-      );
+      this.state.events.splice(0, this.state.events.length - ATLAS_CONFIG.limits.maxEvents);
     }
     this.persist();
-
     return structuredClone(event);
   }
 
