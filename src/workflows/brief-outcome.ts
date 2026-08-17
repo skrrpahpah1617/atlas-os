@@ -13,6 +13,13 @@ export interface BriefOutcomeResult {
   artifactPath: string;
 }
 
+function getArtifactPath(task: AtlasTask): string | undefined {
+  const artifact = task.result?.artifact;
+  if (!artifact || typeof artifact !== "object") return undefined;
+  const pathValue = (artifact as { path?: unknown }).path;
+  return typeof pathValue === "string" && pathValue.trim() ? pathValue : undefined;
+}
+
 async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<AtlasTask> {
   const workerId = `outcome-${crypto.randomUUID()}`;
   const claimed = atlas.claimTask(task.id, workerId);
@@ -24,10 +31,7 @@ async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<At
   if (completed.status !== "completed") throw new Error(`Outcome task did not complete: ${task.id}`);
 
   const verification = verifyTaskResult(completed);
-  if (!verification.ok) {
-    throw new Error(`Outcome task verification failed: ${verification.reason}`);
-  }
-
+  if (!verification.ok) throw new Error(`Outcome task verification failed: ${verification.reason}`);
   return completed;
 }
 
@@ -36,20 +40,14 @@ export async function runBriefOutcomeWorkflow(
   atlas: AtlasCore = new AtlasCore(),
 ): Promise<BriefOutcomeResult> {
   const validation = validateProjectBrief(input);
-  if (!validation.valid || !validation.brief) {
-    throw new Error(`Invalid project brief: ${validation.errors.join("; ")}`);
-  }
+  if (!validation.valid || !validation.brief) throw new Error(`Invalid project brief: ${validation.errors.join("; ")}`);
 
   const brief: AtlasProjectBrief = validation.brief;
-  const mission = atlas.createMission(
-    brief.projectName,
-    brief.objective,
-    {
-      constraints: brief.constraints,
-      successCriteria: ["research verified", "client deliverable produced", "delivery artifact created"],
-      priority: "medium",
-    },
-  );
+  const mission = atlas.createMission(brief.projectName, brief.objective, {
+    constraints: brief.constraints,
+    successCriteria: ["research verified", "client deliverable produced", "delivery artifact created"],
+    priority: "medium",
+  });
   atlas.updateMissionStatus(mission.id, "running");
 
   try {
@@ -57,19 +55,10 @@ export async function runBriefOutcomeWorkflow(
       `Research brief: ${brief.projectName}`,
       `Collect evidence required to complete the project brief: ${brief.objective}`,
       "high",
-      {
-        missionId: mission.id,
-        kind: "research",
-        assignedAgent: "researcher",
-        input: { brief },
-        maxAttempts: 1,
-      },
+      { missionId: mission.id, kind: "research", assignedAgent: "researcher", input: { brief }, maxAttempts: 1 },
     );
-
     const completedResearch = await executeCreatedTask(atlas, researchTask);
-    if (!completedResearch.result || Number(completedResearch.result.evidenceAdded ?? 0) < 1) {
-      throw new Error("Research stage did not produce verified evidence");
-    }
+    if (!completedResearch.result || Number(completedResearch.result.evidenceAdded ?? 0) < 1) throw new Error("Research stage did not produce verified evidence");
 
     const writerTask = atlas.createTask(
       `Produce deliverable: ${brief.projectName}`,
@@ -79,21 +68,13 @@ export async function runBriefOutcomeWorkflow(
         missionId: mission.id,
         kind: "content-generation",
         assignedAgent: "writer",
-        input: {
-          brief,
-          research: completedResearch.result,
-          tone: brief.tone,
-          deliverableType: brief.deliverableType,
-        },
+        input: { brief, research: completedResearch.result, tone: brief.tone, deliverableType: brief.deliverableType },
         maxAttempts: 1,
       },
     );
-
     const completedWriter = await executeCreatedTask(atlas, writerTask);
     const deliverable = completedWriter.result?.content;
-    if (typeof deliverable !== "string" || deliverable.trim().length < 100) {
-      throw new Error("Writer stage did not produce a usable deliverable");
-    }
+    if (typeof deliverable !== "string" || deliverable.trim().length < 100) throw new Error("Writer stage did not produce a usable deliverable");
 
     const deliveryTask = atlas.createTask(
       `Create delivery artifact: ${brief.projectName}`,
@@ -103,36 +84,19 @@ export async function runBriefOutcomeWorkflow(
         missionId: mission.id,
         kind: "delivery",
         assignedAgent: "operator",
-        input: {
-          projectName: brief.projectName,
-          deliverableType: brief.deliverableType,
-          content: deliverable,
-        },
+        input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable },
         maxAttempts: 1,
       },
     );
-
     const completedDelivery = await executeCreatedTask(atlas, deliveryTask);
-    const artifact = completedDelivery.result?.artifact;
-    if (!artifact || typeof artifact !== "object" || typeof artifact.path !== "string" || artifact.path.trim().length === 0) {
-      throw new Error("Delivery stage did not produce a usable artifact path");
-    }
+    const artifactPath = getArtifactPath(completedDelivery);
+    if (!artifactPath) throw new Error("Delivery stage did not produce a usable artifact path");
 
     atlas.updateMissionStatus(mission.id, "completed");
-
-    return {
-      missionId: mission.id,
-      researchTask: completedResearch,
-      writerTask: completedWriter,
-      deliveryTask: completedDelivery,
-      deliverable,
-      artifactPath: artifact.path,
-    };
+    return { missionId: mission.id, researchTask: completedResearch, writerTask: completedWriter, deliveryTask: completedDelivery, deliverable, artifactPath };
   } catch (error) {
     const currentMission = atlas.getState().missions?.find((item) => item.id === mission.id);
-    if (currentMission?.status === "running") {
-      atlas.updateMissionStatus(mission.id, "failed");
-    }
+    if (currentMission?.status === "running") atlas.updateMissionStatus(mission.id, "failed");
     throw error;
   }
 }
