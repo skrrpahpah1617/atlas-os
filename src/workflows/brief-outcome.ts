@@ -43,13 +43,10 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     });
     const completedAnalysis = await executeCreatedTask(atlas, analysisTask);
 
-    const writerResearch = {
-      ...completedResearch.result,
-      analysis: completedAnalysis.result,
-    };
+    const writerResearch = { ...completedResearch.result, analysis: completedAnalysis.result };
     const writerTask = atlas.createTask(`Produce deliverable: ${brief.projectName}`, `Produce the requested ${brief.deliverableType} from the client brief, verified research, and evidence-backed analysis.`, "high", {
       missionId: mission.id, kind: "content-generation", assignedAgent: "writer",
-      input: { brief, research: writerResearch, tone: brief.tone, deliverableType: brief.deliverableType }, maxAttempts: 1,
+      input: { brief, research: writerResearch, analysis: completedAnalysis.result, tone: brief.tone, deliverableType: brief.deliverableType }, maxAttempts: 1,
     });
     const completedWriter = await executeCreatedTask(atlas, writerTask);
     const deliverable = completedWriter.result?.content;
