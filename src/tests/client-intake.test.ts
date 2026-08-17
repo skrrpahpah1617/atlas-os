@@ -57,7 +57,7 @@ async function run(): Promise<void> {
       tone: "direct and professional",
       deliverableType: "market report",
       successCriteria: ["Evidence-backed", "Actionable"],
-      referenceUrls: ["https://research.example.test/article"],
+      referenceUrls: ["https://example.com/article"],
     }, atlas);
 
     const mission = atlas.getState().missions?.find((item) => item.id === result.missionId);
@@ -75,7 +75,7 @@ async function run(): Promise<void> {
         requirements: [],
         constraints: [],
         successCriteria: ["done"],
-        referenceUrls: ["https://research.example.test/article"],
+        referenceUrls: ["https://example.com/article"],
       }, atlas),
       /prospect not found/,
     );
