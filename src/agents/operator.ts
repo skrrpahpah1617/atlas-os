@@ -25,6 +25,7 @@ export const operatorAgent: AtlasAgent = {
       status: "completed",
       objective: task.title,
       artifact,
+      successCriteriaMet: ["delivery artifact produced"],
       summary: `Created a delivery-ready ${artifact.mimeType} artifact: ${artifact.filename}`,
       completedAt: artifact.createdAt,
     };
