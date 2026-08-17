@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/tests/core.test.ts && tsx src/tests/discovery.test.ts && tsx src/tests/outcome.test.ts && tsx src/tests/brief-research.test.ts && tsx src/tests/brief-outcome.test.ts && tsx src/tests/qualification-verification.test.ts && tsx src/tests/web-search-pool.test.ts && tsx src/tests/client-intake.test.ts",
+    "test": "tsx src/tests/core.test.ts && tsx src/tests/discovery.test.ts && tsx src/tests/outcome.test.ts && tsx src/tests/brief-research.test.ts && tsx src/tests/brief-outcome.test.ts && tsx src/tests/qualification-verification.test.ts && tsx src/tests/web-search-pool.test.ts && tsx src/tests/client-intake.test.ts && tsx src/tests/lease-fencing.test.ts",
     "test:core": "tsx src/tests/core.test.ts",
     "test:discovery": "tsx src/tests/discovery.test.ts",
     "test:outcome": "tsx src/tests/outcome.test.ts",
@@ -17,6 +17,7 @@
     "test:qualification-verification": "tsx src/tests/qualification-verification.test.ts",
     "test:web-search-pool": "tsx src/tests/web-search-pool.test.ts",
     "test:client-intake": "tsx src/tests/client-intake.test.ts",
+    "test:lease-fencing": "tsx src/tests/lease-fencing.test.ts",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
