@@ -21,9 +21,11 @@ function runQualificationVerificationTests(): void {
     status: "completed",
     summary: "Prospect qualified for personalized outreach.",
     prospectId: "prospect-1",
+    evidenceCount: 2,
     qualification: {
       score: 90,
       qualified: true,
+      criteria: { hasEvidence: true },
       decision: { action: "outreach" },
     },
   });
@@ -34,9 +36,11 @@ function runQualificationVerificationTests(): void {
     status: "completed",
     summary: "Prospect evaluated.",
     prospectId: "prospect-1",
+    evidenceCount: 2,
     qualification: {
       score: 90,
       qualified: true,
+      criteria: { hasEvidence: true },
     },
   });
 
@@ -50,9 +54,11 @@ function runQualificationVerificationTests(): void {
     status: "completed",
     summary: "Prospect evaluated.",
     prospectId: "prospect-1",
+    evidenceCount: 2,
     qualification: {
       score: 140,
       qualified: true,
+      criteria: { hasEvidence: true },
       decision: { action: "outreach" },
     },
   });
@@ -61,6 +67,43 @@ function runQualificationVerificationTests(): void {
     verifyTaskResult(invalidScore).ok,
     false,
     "an out-of-range qualification score must not be accepted",
+  );
+
+  const noEvidence = qualificationTask({
+    status: "completed",
+    summary: "Prospect evaluated.",
+    prospectId: "prospect-1",
+    evidenceCount: 0,
+    qualification: {
+      score: 90,
+      qualified: true,
+      criteria: { hasEvidence: false },
+      decision: { action: "outreach" },
+    },
+  });
+
+  assert.equal(
+    verifyTaskResult(noEvidence).ok,
+    false,
+    "a qualified prospect without source-backed evidence must not pass verification",
+  );
+
+  const missingEvidenceCount = qualificationTask({
+    status: "completed",
+    summary: "Prospect evaluated.",
+    prospectId: "prospect-1",
+    qualification: {
+      score: 90,
+      qualified: true,
+      criteria: { hasEvidence: true },
+      decision: { action: "outreach" },
+    },
+  });
+
+  assert.equal(
+    verifyTaskResult(missingEvidenceCount).ok,
+    false,
+    "qualification verification must require an explicit evidence count",
   );
 
   console.log("ATLAS qualification verification tests passed");
