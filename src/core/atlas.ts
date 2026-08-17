@@ -199,7 +199,9 @@ export class AtlasCore {
       return null;
     }
 
+    const leaseToken = crypto.randomUUID();
     task.leaseOwner = normalizedWorkerId;
+    task.leaseToken = leaseToken;
     task.leaseExpiresAt = new Date(now + duration).toISOString();
     task.updatedAt = new Date(now).toISOString();
 
@@ -226,40 +228,51 @@ export class AtlasCore {
     const leaseExpiresAt = storedTask.leaseExpiresAt ? Date.parse(storedTask.leaseExpiresAt) : 0;
     if (
       storedTask.leaseOwner !== normalizedWorkerId ||
+      storedTask.leaseToken !== task.leaseToken ||
+      !task.leaseToken ||
       leaseExpiresAt <= Date.now()
     ) {
       throw new Error(`Task lease is not valid for execution: ${task.id}`);
     }
 
+    const executionToken = task.leaseToken;
     const renewalIntervalMs = Math.max(
       1_000,
       Math.floor(Math.max(1_000, leaseExpiresAt - Date.now()) / LEASE_RENEWAL_INTERVAL_DIVISOR),
     );
     const renewalTimer = setInterval(() => {
-      this.renewTaskLease(task.id, normalizedWorkerId);
+      this.renewTaskLease(task.id, normalizedWorkerId, executionToken);
     }, renewalIntervalMs);
 
     try {
       await this.taskEngine.execute(storedTask);
+      if (storedTask.leaseOwner !== normalizedWorkerId || storedTask.leaseToken !== executionToken) {
+        throw new Error(`Task execution fencing token is no longer valid: ${task.id}`);
+      }
       return structuredClone(storedTask);
     } finally {
       clearInterval(renewalTimer);
-      storedTask.leaseOwner = undefined;
-      storedTask.leaseExpiresAt = undefined;
-      storedTask.updatedAt = new Date().toISOString();
-      this.persist();
+      if (storedTask.leaseOwner === normalizedWorkerId && storedTask.leaseToken === executionToken) {
+        storedTask.leaseOwner = undefined;
+        storedTask.leaseToken = undefined;
+        storedTask.leaseExpiresAt = undefined;
+        storedTask.updatedAt = new Date().toISOString();
+        this.persist();
+      }
     }
   }
 
-  renewTaskLease(id: string, workerId: string, leaseMs = ATLAS_CONFIG.limits.defaultTaskLeaseMs): boolean {
+  renewTaskLease(
+    id: string,
+    workerId: string,
+    leaseToken: string,
+    leaseMs = ATLAS_CONFIG.limits.defaultTaskLeaseMs,
+  ): boolean {
     const normalizedWorkerId = workerId.trim();
-    if (!normalizedWorkerId) return false;
+    if (!normalizedWorkerId || !leaseToken) return false;
 
     const task = this.state.tasks.find((item) => item.id === id);
-    if (!task || task.leaseOwner !== normalizedWorkerId) return false;
-
-    const currentExpiry = task.leaseExpiresAt ? Date.parse(task.leaseExpiresAt) : 0;
-    if (currentExpiry <= Date.now()) return false;
+    if (!task || task.leaseOwner !== normalizedWorkerId || task.leaseToken !== leaseToken) return false;
 
     const duration = Math.max(1_000, leaseMs);
     task.leaseExpiresAt = new Date(Date.now() + duration).toISOString();
@@ -277,60 +290,36 @@ export class AtlasCore {
     id: string,
     updates: Partial<Pick<AtlasTask, "title" | "description" | "priority">>,
   ): AtlasTask | null {
-    if (Object.prototype.hasOwnProperty.call(updates, "status")) {
-      throw new Error("Task status must be changed through the task execution lifecycle");
-    }
-
     const task = this.state.tasks.find((item) => item.id === id);
+    if (!task) return null;
 
-    if (!task) {
-      return null;
+    if (updates.title !== undefined) {
+      const title = updates.title.trim();
+      if (!title) throw new Error("Task title is required");
+      task.title = title;
     }
+    if (updates.description !== undefined) task.description = updates.description;
+    if (updates.priority !== undefined) task.priority = updates.priority;
 
-    Object.assign(task, updates);
     task.updatedAt = new Date().toISOString();
-
-    this.emit("task.updated", {
-      taskId: task.id,
-      updates,
-    });
-
     this.persist();
-
     return structuredClone(task);
   }
 
-  async runPendingTasks(limit = 10, missionId?: string): Promise<AtlasTask[]> {
-    const { TaskScheduler } = await import("./scheduler");
-    const scheduler = new TaskScheduler(this, {
-      maxTasksPerCycle: limit,
-      missionId,
-    });
-
-    return scheduler.runCycle();
-  }
-
-  emit(
-    type: string,
-    payload: Record<string, unknown> = {},
-  ): AtlasEvent {
-    const event: AtlasEvent = {
+  private emit(type: string, payload: Record<string, unknown>): void {
+    this.state.events.push({
       id: crypto.randomUUID(),
       type,
       timestamp: new Date().toISOString(),
       payload,
-    };
+    });
 
-    this.state.events.push(event);
     if (this.state.events.length > ATLAS_CONFIG.limits.maxEvents) {
       this.state.events.splice(
         0,
         this.state.events.length - ATLAS_CONFIG.limits.maxEvents,
       );
     }
-    this.persist();
-
-    return structuredClone(event);
   }
 
   private persist(): void {
