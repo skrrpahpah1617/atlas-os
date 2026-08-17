@@ -87,5 +87,25 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     }
   }
 
+  if (task.kind === "delivery") {
+    const artifact = task.result.artifact;
+    if (!artifact || typeof artifact !== "object") {
+      return { ok: false, reason: "Delivery cannot be verified without an artifact object." };
+    }
+    const candidate = artifact as Record<string, unknown>;
+    if (typeof candidate.filename !== "string" || candidate.filename.trim().length === 0) {
+      return { ok: false, reason: "Delivery artifact is missing a filename." };
+    }
+    if (candidate.mimeType !== "text/markdown") {
+      return { ok: false, reason: "Delivery artifact must be a Markdown document." };
+    }
+    if (typeof candidate.content !== "string" || candidate.content.trim().length < 100) {
+      return { ok: false, reason: "Delivery artifact is missing substantial content." };
+    }
+    if (typeof candidate.byteLength !== "number" || candidate.byteLength <= 0) {
+      return { ok: false, reason: "Delivery artifact is missing a valid byte length." };
+    }
+  }
+
   return { ok: true };
 }
