@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { AtlasTask } from "./types";
 
 export interface VerificationResult {
@@ -104,6 +106,25 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     }
     if (typeof metadata.content !== "string" || metadata.content.trim().length < 100) {
       return { ok: false, reason: "Delivery result is missing substantial artifact content." };
+    }
+
+    let artifactStats: fs.Stats;
+    let artifactText: string;
+    try {
+      artifactStats = fs.statSync(metadata.path);
+      artifactText = fs.readFileSync(metadata.path, "utf-8");
+    } catch {
+      return { ok: false, reason: "Delivery artifact path does not point to a readable file." };
+    }
+
+    if (!artifactStats.isFile()) {
+      return { ok: false, reason: "Delivery artifact path does not point to a regular file." };
+    }
+    if (path.basename(metadata.path) !== metadata.filename) {
+      return { ok: false, reason: "Delivery artifact filename does not match its path." };
+    }
+    if (!artifactText.includes(metadata.content.trim())) {
+      return { ok: false, reason: "Delivery artifact file does not contain the verified deliverable content." };
     }
   }
 
