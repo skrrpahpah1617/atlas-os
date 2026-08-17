@@ -53,6 +53,16 @@ export function buildDiscoveryQueries(
   return [...new Set(queries)].filter(Boolean);
 }
 
+function canonicalCandidateKey(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    return hostname || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function discoverCandidates(
   request: DiscoveryRequest,
   provider: WebSearchProvider,
@@ -86,15 +96,17 @@ export async function discoverCandidates(
   const uniqueCandidates = new Map<string, ProspectCandidate>();
 
   for (const candidate of candidates) {
+    const key = canonicalCandidateKey(candidate.url);
+    if (!key || uniqueCandidates.has(key)) {
+      continue;
+    }
+
     try {
       const normalized = new URL(candidate.url).toString();
-
-      if (!uniqueCandidates.has(normalized)) {
-        uniqueCandidates.set(normalized, {
-          ...candidate,
-          url: normalized,
-        });
-      }
+      uniqueCandidates.set(key, {
+        ...candidate,
+        url: normalized,
+      });
     } catch {
       // Ignore malformed URLs returned by a discovery provider.
     }
