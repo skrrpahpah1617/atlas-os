@@ -83,8 +83,11 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     assert.equal(result.researchTask.result?.sourceErrors instanceof Array, true);
     assert.equal(result.writerTask.status, "completed");
     assert.equal(result.writerTask.result?.researchEvidenceCount, evidenceAdded);
-    assert.equal(typeof result.deliverable, "string");
-    assert.ok(result.deliverable.length >= 100);
+    assert.equal(result.deliveryTask.status, "completed");
+    assert.equal(result.deliveryTask.result?.agent, "operator");
+    assert.equal(typeof result.artifact.content, "string");
+    assert.ok(result.artifact.content.length >= 100);
+    assert.equal(result.artifact.mimeType, "text/markdown");
     assert.equal(atlas.getState().missions?.find((mission) => mission.id === result.missionId)?.status, "completed");
 
     failSearch = true;
