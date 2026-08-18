@@ -1,0 +1,78 @@
+import type { AtlasState, AtlasTask } from "./types";
+
+export interface HeartbeatOptions {
+  maxTasks?: number;
+  missionId?: string;
+  workerId?: string;
+  leaseMs?: number;
+}
+
+export interface HeartbeatReport {
+  status: "executed" | "idle" | "blocked";
+  observedAt: string;
+  selectedTaskIds: string[];
+  completedTaskIds: string[];
+  failedTaskIds: string[];
+  reason?: string;
+}
+
+export interface HeartbeatCore {
+  getState(): AtlasState;
+  runPendingTasks(limit?: number, missionId?: string): Promise<AtlasTask[]>;
+  emit(type: string, payload?: Record<string, unknown>): unknown;
+}
+
+function selectableTasks(state: AtlasState, missionId?: string): AtlasTask[] {
+  const now = Date.now();
+  return state.tasks.filter((task) => {
+    if (task.status !== "pending") return false;
+    if (missionId && task.missionId !== missionId) return false;
+    if (!task.nextAttemptAt) return true;
+    return Date.parse(task.nextAttemptAt) <= now;
+  });
+}
+
+export async function runHeartbeat(core: HeartbeatCore, options: HeartbeatOptions = {}): Promise<HeartbeatReport> {
+  const observedAt = new Date().toISOString();
+  const before = core.getState();
+  const candidates = selectableTasks(before, options.missionId);
+  const selectedTaskIds = candidates.slice(0, Math.max(1, options.maxTasks ?? 1)).map((task) => task.id);
+
+  core.emit("heartbeat.started", {
+    missionId: options.missionId,
+    selectedTaskIds,
+    workerId: options.workerId,
+    leaseMs: options.leaseMs,
+  });
+
+  if (selectedTaskIds.length === 0) {
+    const report: HeartbeatReport = {
+      status: "idle",
+      observedAt,
+      selectedTaskIds: [],
+      completedTaskIds: [],
+      failedTaskIds: [],
+      reason: "No executable pending work is currently available.",
+    };
+    core.emit("heartbeat.completed", { ...report });
+    return report;
+  }
+
+  const completed = await core.runPendingTasks(selectedTaskIds.length, options.missionId);
+  const after = core.getState();
+  const selectedSet = new Set(selectedTaskIds);
+  const failedTaskIds = after.tasks
+    .filter((task) => selectedSet.has(task.id) && task.status === "failed")
+    .map((task) => task.id);
+  const completedTaskIds = completed.filter((task) => selectedSet.has(task.id)).map((task) => task.id);
+  const report: HeartbeatReport = {
+    status: failedTaskIds.length === selectedTaskIds.length ? "blocked" : "executed",
+    observedAt,
+    selectedTaskIds,
+    completedTaskIds,
+    failedTaskIds,
+    reason: failedTaskIds.length > 0 ? "One or more selected tasks reached a terminal failure; heartbeat did not create replacement work." : undefined,
+  };
+  core.emit("heartbeat.completed", { ...report });
+  return report;
+}
