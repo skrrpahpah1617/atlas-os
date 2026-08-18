@@ -6,7 +6,6 @@ import { createFollowUpTask, planFollowUp } from "./decision-engine";
 import { verifyTaskResult } from "./verifier";
 import { classifyFailure } from "./failure-classifier";
 import { createMissionCheckpoint } from "./checkpoints";
-import { saveState } from "../data/store";
 import { ATLAS_CONFIG } from "./config";
 
 export interface TaskEngineOptions { taskTimeoutMs?: number; }
@@ -21,7 +20,6 @@ export class TaskEngine {
 
   private recoverInterruptedTasks(): void {
     const now = Date.now();
-    let recovered = false;
     for (const task of this.state.tasks) {
       if (task.status !== "running") continue;
       const expiry = task.leaseExpiresAt ? Date.parse(task.leaseExpiresAt) : 0;
@@ -36,10 +34,8 @@ export class TaskEngine {
       task.lastError = "Recovered interrupted task after worker restart or expired lease.";
       task.updatedAt = new Date(now).toISOString();
       this.state.events.push({ id: crypto.randomUUID(), type: "task.recovered", timestamp: new Date(now).toISOString(), payload: { taskId: task.id, reason: task.lastError } });
-      recovered = true;
     }
     if (this.state.events.length > ATLAS_CONFIG.limits.maxEvents) this.state.events.splice(0, this.state.events.length - ATLAS_CONFIG.limits.maxEvents);
-    if (recovered) saveState(this.state);
   }
 
   async execute(task: AtlasTask): Promise<void> {
