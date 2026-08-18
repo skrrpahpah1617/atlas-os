@@ -72,14 +72,14 @@ function evidenceSupports(text: string, evidence: EvidenceItem[]): number[] {
   return evidence.flatMap((item, index) => {
     const observation = typeof item.observation === "string" ? item.observation : "";
     const source = typeof item.source === "string" ? sourceHost(item.source) : "";
-    const supported = observation.trim() && coverage(observation, text) >= 0.35;
-    const sourceMentioned = source && text.toLowerCase().includes(source);
+    const supported = Boolean(observation.trim()) && coverage(observation, text) >= 0.35;
+    const sourceMentioned = Boolean(source && text.toLowerCase().includes(source));
     return supported || sourceMentioned ? [index + 1] : [];
   });
 }
 
 function highRiskClaimSupported(text: string, evidence: EvidenceItem[]): boolean {
-  const numbers = text.match(/\d+(?:\.\d+)?/g) ?? [];
+  const numbers: string[] = text.match(/\d+(?:\.\d+)?/g) ?? [];
   const hasCurrency = /(?:\$|₹|€|£)\s?\d/i.test(text);
   const numericClaim = /\b\d+(?:\.\d+)?\s*%/i.test(text) || hasCurrency;
   return evidence.some((item) => {
@@ -88,7 +88,7 @@ function highRiskClaimSupported(text: string, evidence: EvidenceItem[]): boolean
     if (!observation.trim()) return false;
     if (numericClaim) {
       if (numbers.length === 0) return false;
-      const observationNumbers = observation.match(/\d+(?:\.\d+)?/g) ?? [];
+      const observationNumbers: string[] = observation.match(/\d+(?:\.\d+)?/g) ?? [];
       if (!numbers.every((number) => observationNumbers.includes(number))) return false;
     }
     if (source && text.toLowerCase().includes(source)) return true;
