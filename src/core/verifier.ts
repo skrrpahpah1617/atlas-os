@@ -1,4 +1,5 @@
 import type { AtlasTask } from "./types";
+import { evaluateDeliverable } from "./quality-gate";
 
 export interface VerificationResult { ok: boolean; reason?: string; }
 
@@ -23,6 +24,44 @@ function isValidPassingQualityGate(value: unknown): boolean {
   if (typeof report.evaluatedAt !== "string" || !report.evaluatedAt.trim()) return false;
   if (typeof report.revisionAttempt !== "number" || report.revisionAttempt < 0 || !Number.isInteger(report.revisionAttempt)) return false;
   return true;
+}
+
+function stableQualityGateShape(value: unknown): string {
+  if (!value || typeof value !== "object") return "";
+  const report = value as Record<string, unknown>;
+  const { evaluatedAt: _evaluatedAt, ...stable } = report;
+  return JSON.stringify(stable);
+}
+
+function independentlyVerifyDeliveryQuality(task: AtlasTask, artifact: Record<string, unknown>): VerificationResult {
+  const brief = task.input?.brief;
+  const research = task.input?.research;
+  const analysis = task.input?.analysis;
+  const content = task.input?.content;
+  const suppliedQualityGate = artifact.qualityGate;
+
+  if (!brief || typeof brief !== "object") return { ok: false, reason: "Delivery verification requires the original validated client brief." };
+  if (!research || typeof research !== "object") return { ok: false, reason: "Delivery verification requires the verified research package." };
+  if (!analysis || typeof analysis !== "object") return { ok: false, reason: "Delivery verification requires the evidence-backed analysis package." };
+  if (typeof content !== "string" || !content.trim()) return { ok: false, reason: "Delivery verification requires the exact client deliverable content." };
+  if (!isValidPassingQualityGate(suppliedQualityGate)) return { ok: false, reason: "Delivery is blocked because the customer quality report is missing, malformed, or not independently verifiable." };
+
+  const freshQualityGate = evaluateDeliverable({
+    brief: brief as Parameters<typeof evaluateDeliverable>[0]["brief"],
+    content,
+    research: research as Parameters<typeof evaluateDeliverable>[0]["research"],
+    analysis: analysis as Parameters<typeof evaluateDeliverable>[0]["analysis"],
+    revisionAttempt: (suppliedQualityGate as { revisionAttempt: number }).revisionAttempt,
+  });
+
+  if (!freshQualityGate.passed) {
+    return { ok: false, reason: `Independent customer quality verification failed: ${freshQualityGate.blockers.map((item) => item.message).join("; ")}` };
+  }
+  if (stableQualityGateShape(suppliedQualityGate) !== stableQualityGateShape(freshQualityGate)) {
+    return { ok: false, reason: "Delivery quality report does not match an independent re-evaluation of the exact deliverable and source context." };
+  }
+
+  return { ok: true };
 }
 
 export function verifyTaskResult(task: AtlasTask): VerificationResult {
@@ -84,7 +123,8 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     if (candidate.mimeType !== "text/markdown") return { ok: false, reason: "Delivery artifact must be a Markdown document." };
     if (typeof candidate.content !== "string" || candidate.content.trim().length < 100) return { ok: false, reason: "Delivery artifact is missing substantial content." };
     if (typeof candidate.byteLength !== "number" || candidate.byteLength !== Buffer.byteLength(candidate.content, "utf8")) return { ok: false, reason: "Delivery artifact byte length does not match its content." };
-    if (!isValidPassingQualityGate(candidate.qualityGate)) return { ok: false, reason: "Delivery is blocked because the customer quality report is missing, malformed, or not independently verifiable." };
+    const qualityVerification = independentlyVerifyDeliveryQuality(task, candidate);
+    if (!qualityVerification.ok) return qualityVerification;
   }
 
   return { ok: true };
