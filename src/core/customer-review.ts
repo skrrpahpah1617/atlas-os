@@ -78,6 +78,24 @@ function evidenceSupports(text: string, evidence: EvidenceItem[]): number[] {
   });
 }
 
+function highRiskClaimSupported(text: string, evidence: EvidenceItem[]): boolean {
+  const numbers = text.match(/\d+(?:\.\d+)?/g) ?? [];
+  const hasCurrency = /(?:\$|₹|€|£)\s?\d/i.test(text);
+  const numericClaim = /\b\d+(?:\.\d+)?\s*%/i.test(text) || hasCurrency;
+  return evidence.some((item) => {
+    const observation = typeof item.observation === "string" ? item.observation : "";
+    const source = typeof item.source === "string" ? sourceHost(item.source) : "";
+    if (!observation.trim()) return false;
+    if (numericClaim) {
+      if (numbers.length === 0) return false;
+      const observationNumbers = observation.match(/\d+(?:\.\d+)?/g) ?? [];
+      if (!numbers.every((number) => observationNumbers.includes(number))) return false;
+    }
+    if (source && text.toLowerCase().includes(source)) return true;
+    return coverage(observation, text) >= 0.55;
+  });
+}
+
 function sentences(content: string): string[] {
   return content.split(/(?<=[.!?])\s+|\n+/).map((item) => item.trim()).filter(Boolean);
 }
@@ -115,7 +133,7 @@ export function reviewAsCustomer(input: CustomerReviewInput): CustomerReviewRepo
   }
 
   const riskySentences = sentences(content).filter((sentence) => HIGH_RISK_CLAIM_PATTERNS.some((pattern) => pattern.test(sentence)));
-  const unsupportedRisky = riskySentences.filter((sentence) => evidenceSupports(sentence, input.evidence).length === 0);
+  const unsupportedRisky = riskySentences.filter((sentence) => !highRiskClaimSupported(sentence, input.evidence));
   if (unsupportedRisky.length > 0) {
     addBlocker("critical", "unsupported-claim", `The deliverable contains ${unsupportedRisky.length} high-risk material claim(s) that the supplied evidence does not support.`, "Remove, qualify, or explicitly source every material factual claim that cannot be supported by verified evidence.");
   }
