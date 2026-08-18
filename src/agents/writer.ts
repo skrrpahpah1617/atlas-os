@@ -35,6 +35,7 @@ export const writerAgent: AtlasAgent = {
     const tone = inputText(task, "tone") ?? "natural, confident, professional, and appropriate for the intended audience";
     const deliverableType = inputText(task, "deliverableType") ?? "client-ready written deliverable";
     const analysis = inputText(task, "analysis") ?? "No separate analysis was supplied; use only the verified research.";
+    const hasAnalysis = analysis !== "No separate analysis was supplied; use only the verified research.";
     const previousContent = inputText(task, "previousContent");
     const revisionInstructions = Array.isArray(task.input?.revisionInstructions)
       ? task.input.revisionInstructions.filter((item): item is string => typeof item === "string" && item.trim()).join("\n- ")
@@ -53,7 +54,7 @@ export const writerAgent: AtlasAgent = {
     task.result = {
       agent: "writer", status: "completed", objective: task.title, deliverableType, tone, content,
       wordCount: content.split(/\s+/).filter(Boolean).length, researchEvidenceCount: research.evidenceCount,
-      analysisProvided: Boolean(analysis !== "No separate analysis was supplied; use only the verified research."),
+      analysisProvided: hasAnalysis,
       revisionAttempt,
       revisedFromPrevious: Boolean(previousContent),
       successCriteriaMet: ["client deliverable produced"],
