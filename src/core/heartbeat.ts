@@ -1,5 +1,4 @@
 import type { AtlasState, AtlasTask } from "./types";
-import type { AtlasCore } from "./atlas";
 
 export interface HeartbeatOptions {
   maxTasks?: number;
@@ -17,6 +16,12 @@ export interface HeartbeatReport {
   reason?: string;
 }
 
+export interface HeartbeatCore {
+  getState(): AtlasState;
+  runPendingTasks(limit?: number, missionId?: string): Promise<AtlasTask[]>;
+  emit(type: string, payload?: Record<string, unknown>): unknown;
+}
+
 function selectableTasks(state: AtlasState, missionId?: string): AtlasTask[] {
   const now = Date.now();
   return state.tasks.filter((task) => {
@@ -27,7 +32,7 @@ function selectableTasks(state: AtlasState, missionId?: string): AtlasTask[] {
   });
 }
 
-export async function runHeartbeat(core: Pick<AtlasCore, "getState" | "runPendingTasks" | "emit">, options: HeartbeatOptions = {}): Promise<HeartbeatReport> {
+export async function runHeartbeat(core: HeartbeatCore, options: HeartbeatOptions = {}): Promise<HeartbeatReport> {
   const observedAt = new Date().toISOString();
   const before = core.getState();
   const candidates = selectableTasks(before, options.missionId);
@@ -49,7 +54,7 @@ export async function runHeartbeat(core: Pick<AtlasCore, "getState" | "runPendin
       failedTaskIds: [],
       reason: "No executable pending work is currently available.",
     };
-    core.emit("heartbeat.completed", report);
+    core.emit("heartbeat.completed", { ...report });
     return report;
   }
 
@@ -68,6 +73,6 @@ export async function runHeartbeat(core: Pick<AtlasCore, "getState" | "runPendin
     failedTaskIds,
     reason: failedTaskIds.length > 0 ? "One or more selected tasks reached a terminal failure; heartbeat did not create replacement work." : undefined,
   };
-  core.emit("heartbeat.completed", report);
+  core.emit("heartbeat.completed", { ...report });
   return report;
 }
