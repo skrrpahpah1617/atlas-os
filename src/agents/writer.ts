@@ -35,13 +35,13 @@ function buildZeroCostDraft(briefText: string, researchText: string, analysisTex
   const brief = parseRecord(briefText);
   const research = parseRecord(researchText);
   const analysis = parseRecord(analysisText);
-  const requirements = Array.isArray(brief.requirements) ? brief.requirements.filter((item): item is string => typeof item === "string" && item.trim()) : [];
-  const criteria = Array.isArray(brief.successCriteria) ? brief.successCriteria.filter((item): item is string => typeof item === "string" && item.trim()) : [];
-  const evidence = Array.isArray(research.evidence) ? research.evidence.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object")) : [];
-  const findings = Array.isArray(analysis.findings) ? analysis.findings.filter((item): item is string => typeof item === "string" && item.trim()) : [];
+  const requirements = Array.isArray(brief.requirements) ? brief.requirements.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
+  const criteria = Array.isArray(brief.successCriteria) ? brief.successCriteria.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
+  const evidence = Array.isArray(research.evidence) ? research.evidence.filter((item): item is Record<string, unknown> => item !== null && typeof item === "object") : [];
+  const findings = Array.isArray(analysis.findings) ? analysis.findings.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
   const objective = typeof brief.objective === "string" ? brief.objective : "Complete the client objective using the supplied verified evidence.";
   const audience = typeof brief.audience === "string" ? brief.audience : "the intended audience";
-  const constraints = Array.isArray(brief.constraints) ? brief.constraints.filter((item): item is string => typeof item === "string" && item.trim()) : [];
+  const constraints = Array.isArray(brief.constraints) ? brief.constraints.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
 
   const evidenceSection = evidence.map((item, index) => {
     const source = typeof item.source === "string" ? item.source : "source not supplied";
@@ -106,7 +106,7 @@ export const writerAgent: AtlasAgent = {
     const previousContent = inputText(task, "previousContent");
     const revisionAttempt = typeof task.input?.revisionAttempt === "number" ? task.input.revisionAttempt : 0;
     const revisionInstructions = Array.isArray(task.input?.revisionInstructions)
-      ? task.input.revisionInstructions.filter((item): item is string => typeof item === "string" && Boolean(item.trim())).join("\n- ")
+      ? task.input.revisionInstructions.filter((item): item is string => typeof item === "string" && item.trim().length > 0).join("\n- ")
       : "";
 
     const revisionContext = previousContent
