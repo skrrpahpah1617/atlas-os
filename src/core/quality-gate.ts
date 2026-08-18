@@ -84,7 +84,7 @@ function evidenceCoverage(evidence: EvidenceItem[], content: string): number {
     if (observationTokens.length === 0) return false;
     const overlap = observationTokens.filter((token) => body.has(token)).length / observationTokens.length;
     const source = typeof item.source === "string" ? hostname(item.source) : "";
-    return overlap >= 0.2 || (source !== "" && content.toLowerCase().includes(source));
+    return overlap >= 0.5 || (source !== "" && content.toLowerCase().includes(source));
   }).length;
   return covered / evidence.length;
 }
