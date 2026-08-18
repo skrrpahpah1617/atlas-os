@@ -2,63 +2,17 @@ import type { AtlasProjectBrief } from "./brief";
 import type { AnalysisPackage, EvidenceItem } from "./analysis";
 
 export type QualitySeverity = "critical" | "high" | "medium";
+export interface QualityIssue { severity: QualitySeverity; category: string; message: string; }
+export interface QualityCheck { name: string; passed: boolean; blocking: boolean; detail: string; }
+export interface DeliverableQualityReport { passed: boolean; blockers: QualityIssue[]; warnings: QualityIssue[]; checks: QualityCheck[]; revisionInstructions: string[]; evaluatedAt: string; revisionAttempt: number; }
+export interface DeliverableQualityInput { brief: AtlasProjectBrief; content: string; research: { evidence?: EvidenceItem[] }; analysis: AnalysisPackage; revisionAttempt?: number; }
 
-export interface QualityIssue {
-  severity: QualitySeverity;
-  category: string;
-  message: string;
-}
-
-export interface QualityCheck {
-  name: string;
-  passed: boolean;
-  blocking: boolean;
-  detail: string;
-}
-
-export interface DeliverableQualityReport {
-  passed: boolean;
-  blockers: QualityIssue[];
-  warnings: QualityIssue[];
-  checks: QualityCheck[];
-  revisionInstructions: string[];
-  evaluatedAt: string;
-  revisionAttempt: number;
-}
-
-export interface DeliverableQualityInput {
-  brief: AtlasProjectBrief;
-  content: string;
-  research: { evidence?: EvidenceItem[] };
-  analysis: AnalysisPackage;
-  revisionAttempt?: number;
-}
-
-const FILLER_PATTERNS = [
-  /as an ai language model/i,
-  /in today's (?:fast[- ]paced|ever[- ]changing) world/i,
-  /it's important to note/i,
-  /delve into/i,
-  /leverage synergies/i,
-];
-
+const FILLER_PATTERNS = [/as an ai language model/i, /in today's (?:fast[- ]paced|ever[- ]changing) world/i, /it's important to note/i, /delve into/i, /leverage synergies/i];
 const STOP_WORDS = new Set(["about", "after", "also", "been", "being", "from", "have", "into", "more", "that", "their", "there", "these", "they", "this", "through", "with", "would", "your"]);
 
-function tokens(value: string): string[] {
-  return value.toLowerCase().replace(/https?:\/\/[^\s)]+/g, " ").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((token) => token.length >= 4 && !STOP_WORDS.has(token));
-}
-
-function coverage(expected: string, content: string): number {
-  const required = [...new Set(tokens(expected))];
-  if (required.length === 0) return 1;
-  const body = new Set(tokens(content));
-  return required.filter((token) => body.has(token)).length / required.length;
-}
-
-function sourceHost(source: string): string {
-  try { return new URL(source).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; }
-}
-
+function tokens(value: string): string[] { return value.toLowerCase().replace(/https?:\/\/[^\s)]+/g, " ").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((token) => token.length >= 4 && !STOP_WORDS.has(token)); }
+function coverage(expected: string, content: string): number { const required = [...new Set(tokens(expected))]; if (required.length === 0) return 1; const body = new Set(tokens(content)); return required.filter((token) => body.has(token)).length / required.length; }
+function sourceHost(source: string): string { try { return new URL(source).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } }
 function evidenceCoverage(evidence: EvidenceItem[], content: string): number {
   if (evidence.length === 0) return 0;
   const covered = evidence.filter((item) => {
@@ -66,8 +20,7 @@ function evidenceCoverage(evidence: EvidenceItem[], content: string): number {
     if (!observation.trim()) return false;
     const observationCoverage = coverage(observation, content);
     const source = typeof item.source === "string" ? sourceHost(item.source) : "";
-    const sourceMentioned = source ? content.toLowerCase().includes(source) : false;
-    return observationCoverage >= 0.5 || sourceMentioned;
+    return observationCoverage >= 0.5 || (source !== "" && content.toLowerCase().includes(source));
   }).length;
   return covered / evidence.length;
 }
@@ -78,11 +31,8 @@ export function evaluateDeliverable(input: DeliverableQualityInput): Deliverable
   const warnings: QualityIssue[] = [];
   const checks: QualityCheck[] = [];
   const revisionInstructions: string[] = [];
-  const check = (name: string, passed: boolean, blocking: boolean, detail: string): void => checks.push({ name, passed, blocking, detail });
-  const block = (severity: QualitySeverity, category: string, message: string, instruction: string): void => {
-    blockers.push({ severity, category, message });
-    revisionInstructions.push(instruction);
-  };
+  const check = (name: string, passed: boolean, blocking: boolean, detail: string): void => { checks.push({ name, passed, blocking, detail }); };
+  const block = (severity: QualitySeverity, category: string, message: string, instruction: string): void => { blockers.push({ severity, category, message }); revisionInstructions.push(instruction); };
 
   const substantial = content.length >= 100 && tokens(content).length >= 60;
   check("substantial output", substantial, true, substantial ? "Output is substantial." : "Output is too short or too sparse.");
@@ -117,26 +67,11 @@ export function evaluateDeliverable(input: DeliverableQualityInput): Deliverable
 
   const audiencePassed = !input.brief.audience || coverage(input.brief.audience, content) >= 0.2;
   check("audience relevance", audiencePassed, false, audiencePassed ? "Audience context is represented." : "Audience relevance is weak under the deterministic heuristic.");
-  if (!audiencePassed) {
-    warnings.push({ severity: "medium", category: "audience", message: `Audience relevance is weak for ${input.brief.audience}.` });
-    revisionInstructions.push(`Make the deliverable clearly useful for the intended audience: ${input.brief.audience}.`);
-  }
+  if (!audiencePassed) { warnings.push({ severity: "medium", category: "audience", message: `Audience relevance is weak for ${input.brief.audience}.` }); revisionInstructions.push(`Make the deliverable clearly useful for the intended audience: ${input.brief.audience}.`); }
 
   const tonePassed = !input.brief.tone || coverage(input.brief.tone, content) >= 0.2;
   check("tone alignment", tonePassed, false, tonePassed ? "Tone context is represented." : "Tone alignment is weak under the deterministic heuristic.");
-  if (!tonePassed) {
-    warnings.push({ severity: "medium", category: "tone", message: `Tone alignment is weak for ${input.brief.tone}.` });
-    revisionInstructions.push(`Revise the voice to fit the requested tone: ${input.brief.tone}.`);
-  }
+  if (!tonePassed) { warnings.push({ severity: "medium", category: "tone", message: `Tone alignment is weak for ${input.brief.tone}.` }); revisionInstructions.push(`Revise the voice to fit the requested tone: ${input.brief.tone}.`); }
 
-  const passed = blockers.length === 0;
-  return {
-    passed,
-    blockers,
-    warnings,
-    checks,
-    revisionInstructions: [...new Set(revisionInstructions)],
-    evaluatedAt: new Date().toISOString(),
-    revisionAttempt: input.revisionAttempt ?? 0,
-  };
+  return { passed: blockers.length === 0, blockers, warnings, checks, revisionInstructions: [...new Set(revisionInstructions)], evaluatedAt: new Date().toISOString(), revisionAttempt: input.revisionAttempt ?? 0 };
 }
