@@ -24,7 +24,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
       assert.equal(Array.isArray(body.messages), true);
       writerCalls += 1;
       const poor = "This is a draft that is too short and lacks the required evidence-backed market report details.";
-      const strong = "This direct and professional market report is for business decision makers. It uses relevant public research to identify professional services and a contact path for consultations, then turns those verified findings into actionable recommendations. The report is evidence-backed because its recommendations stay within the supplied research and clearly connect to the observed professional services and consultation path. The analysis explains what the evidence means for the requested market report, avoids invented facts, and gives the intended audience practical next steps. Each recommendation is tied to the supplied research so the client can understand the reasoning, assess the evidence, and use the result in a real business decision.";
+      const strong = "This direct and professional market report is for business decision makers. It uses relevant public research to identify professional services and a contact path for consultations, then turns those verified findings into actionable recommendations. The report is evidence-backed because its recommendations stay within the supplied research and clearly connect to the observed professional services and consultation path. The analysis explains what the evidence means for the requested market report, avoids invented facts, and gives the intended audience practical next steps. Each recommendation is tied to the supplied research so the client can understand the reasoning, assess the evidence, and use the result in a real business decision. Source: example.com/source. The source shows a public conversion or contact path and professional services, so the recommendations remain within the verified evidence boundary.";
       const content = alwaysPoor || writerCalls === 1 ? poor : strong;
       return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "content-type": "application/json" } });
     }
@@ -60,6 +60,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     assert.equal(result.writerTask.result?.revisedFromPrevious, true);
     assert.equal(result.deliveryTask.status, "completed");
     assert.equal(result.deliveryTask.result?.agent, "operator");
+    assert.equal(atlas.getState().events.some((event) => event.type === "mission.quality_gate" && event.payload?.missionId === result.missionId), true);
     assert.equal(atlas.getState().missions?.find((mission) => mission.id === result.missionId)?.status, "completed");
 
     alwaysPoor = true;
