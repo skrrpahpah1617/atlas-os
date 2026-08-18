@@ -38,7 +38,7 @@ export const writerAgent: AtlasAgent = {
     const hasAnalysis = Boolean(inputText(task, "analysis"));
     const previousContent = inputText(task, "previousContent");
     const revisionInstructions = Array.isArray(task.input?.revisionInstructions)
-      ? task.input.revisionInstructions.filter((item): item is string => typeof item === "string" && item.trim()).join("\n- ")
+      ? task.input.revisionInstructions.filter((item): item is string => typeof item === "string" && Boolean(item.trim())).join("\n- ")
       : "";
     const revisionAttempt = typeof task.input?.revisionAttempt === "number" ? task.input.revisionAttempt : 0;
 
