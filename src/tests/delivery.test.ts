@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { operatorAgent } from "../agents/operator";
 import { verifyTaskResult } from "../core/verifier";
 import { evaluateDeliverable, type DeliverableQualityReport } from "../core/quality-gate";
+import { renderDeliveryContent } from "../core/delivery";
 import type { AtlasProjectBrief } from "../core/brief";
 import type { AtlasTask } from "../core/types";
 
@@ -32,9 +33,10 @@ const analysis = {
   evidenceCount: 1,
 };
 
-const content = `# Acme Market Report\n\nThe market opportunity assessment focuses on the target market and identifies a clear opportunity for segment-specific positioning. The evidence supports focused action rather than broad expansion.\n\n## Recommendations\n\nThe actionable next actions are to prioritize the strongest segment, test the positioning with decision makers, and measure response before expanding. These recommendations are evidence-backed and actionable.\n\nThe assessment is written for business decision makers in a direct and professional style. The supplied research indicates that the target market shows a clear opportunity for focused action and segment-specific positioning. The analysis therefore supports a practical, evidence-backed recommendation: focus on the strongest segment, validate the positioning, and use measured results to guide the next phase. This approach keeps the work grounded in verified evidence while giving the client clear next actions and a useful market opportunity assessment.`;
+const content = `The market opportunity assessment focuses on the target market and identifies a clear opportunity for segment-specific positioning. The evidence supports focused action rather than broad expansion.\n\n## Recommendations\n\nThe actionable next actions are to prioritize the strongest segment, test the positioning with decision makers, and measure response before expanding. These recommendations are evidence-backed and actionable.\n\nThe assessment is written for business decision makers in a direct and professional style. The supplied research indicates that the target market shows a clear opportunity for focused action and segment-specific positioning. The analysis therefore supports a practical, evidence-backed recommendation: focus on the strongest segment, validate the positioning, and use measured results to guide the next phase. This approach keeps the work grounded in verified evidence while giving the client clear next actions and a useful market opportunity assessment.`;
 
-const passingQualityGate: DeliverableQualityReport = evaluateDeliverable({ brief, content, research, analysis });
+const packagedContent = renderDeliveryContent("Acme Market Report", "market report", content);
+const passingQualityGate: DeliverableQualityReport = evaluateDeliverable({ brief, content: packagedContent, research, analysis });
 
 function task(includeQualityGate = true): AtlasTask {
   const now = new Date().toISOString();
@@ -83,7 +85,7 @@ async function run(): Promise<void> {
     agent: "operator",
     status: "completed",
     summary: "Artifact",
-    artifact: { filename: "blocked.md", mimeType: "text/markdown", content, byteLength: Buffer.byteLength(content, "utf8"), qualityGate: { ...passingQualityGate, passed: false } },
+    artifact: { filename: "blocked.md", mimeType: "text/markdown", content: packagedContent, byteLength: Buffer.byteLength(packagedContent, "utf8"), qualityGate: { ...passingQualityGate, passed: false } },
   };
   assert.equal(verifyTaskResult(failedQuality).ok, false);
 
@@ -110,7 +112,7 @@ async function run(): Promise<void> {
     artifact: {
       filename: "corrupt.md",
       mimeType: "text/markdown",
-      content,
+      content: packagedContent,
       byteLength: 1,
       qualityGate: passingQualityGate,
     },
