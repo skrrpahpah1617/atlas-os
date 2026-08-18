@@ -3,9 +3,12 @@ import { validateProjectBrief } from "../core/brief";
 import { AtlasCore } from "../core/atlas";
 import type { AtlasTask } from "../core/types";
 import type { DeliveryArtifact } from "../core/delivery";
+import { evaluateDeliverable, type DeliverableQualityReport } from "../core/quality-gate";
 import { verifyTaskResult } from "../core/verifier";
 
-export interface BriefOutcomeResult { missionId: string; researchTask: AtlasTask; analysisTask: AtlasTask; writerTask: AtlasTask; deliveryTask: AtlasTask; deliverable: string; artifact: DeliveryArtifact; }
+export interface BriefOutcomeResult { missionId: string; researchTask: AtlasTask; analysisTask: AtlasTask; writerTask: AtlasTask; deliveryTask: AtlasTask; deliverable: string; artifact: DeliveryArtifact; qualityGate: DeliverableQualityReport; }
+
+const MAX_REVISION_ATTEMPTS = 2;
 
 async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<AtlasTask> {
   const workerId = `outcome-${crypto.randomUUID()}`;
@@ -20,13 +23,25 @@ async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<At
   return completed;
 }
 
+function qualityReport(brief: AtlasProjectBrief, writer: AtlasTask, research: AtlasTask, analysis: AtlasTask, revisionAttempt: number): DeliverableQualityReport {
+  const content = writer.result?.content;
+  if (typeof content !== "string") throw new Error("Quality gate cannot evaluate a missing writer output");
+  return evaluateDeliverable({
+    brief,
+    content,
+    research: research.result ?? {},
+    analysis: (analysis.result?.analysis ?? analysis.result) as any,
+    revisionAttempt,
+  });
+}
+
 export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore = new AtlasCore()): Promise<BriefOutcomeResult> {
   const validation = validateProjectBrief(input);
   if (!validation.valid || !validation.brief) throw new Error(`Invalid project brief: ${validation.errors.join("; ")}`);
   const brief: AtlasProjectBrief = validation.brief;
   const mission = atlas.createMission(brief.projectName, brief.objective, {
     constraints: brief.constraints,
-    successCriteria: ["research verified", "analysis verified", "client deliverable produced", "delivery artifact produced"],
+    successCriteria: ["research verified", "analysis verified", "client deliverable produced", "customer quality verified", "delivery artifact produced"],
     priority: "medium",
   });
   atlas.updateMissionStatus(mission.id, "running");
@@ -44,24 +59,49 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     const completedAnalysis = await executeCreatedTask(atlas, analysisTask);
 
     const writerResearch = { ...completedResearch.result, analysis: completedAnalysis.result };
-    const writerTask = atlas.createTask(`Produce deliverable: ${brief.projectName}`, `Produce the requested ${brief.deliverableType} from the client brief, verified research, and evidence-backed analysis.`, "high", {
+    let writerTask = atlas.createTask(`Produce deliverable: ${brief.projectName}`, `Produce the requested ${brief.deliverableType} from the client brief, verified research, and evidence-backed analysis.`, "high", {
       missionId: mission.id, kind: "content-generation", assignedAgent: "writer",
       input: { brief, research: writerResearch, analysis: completedAnalysis.result, tone: brief.tone, deliverableType: brief.deliverableType }, maxAttempts: 1,
     });
-    const completedWriter = await executeCreatedTask(atlas, writerTask);
+    let completedWriter = await executeCreatedTask(atlas, writerTask);
+    let quality = qualityReport(brief, completedWriter, completedResearch, completedAnalysis, 0);
+
+    for (let revisionAttempt = 1; !quality.passed && revisionAttempt <= MAX_REVISION_ATTEMPTS; revisionAttempt += 1) {
+      writerTask = atlas.createTask(`Revise deliverable: ${brief.projectName} (attempt ${revisionAttempt})`, `Revise the deliverable using the independent quality findings: ${quality.revisionInstructions.join("; ")}`, "high", {
+        missionId: mission.id, kind: "content-generation", assignedAgent: "writer",
+        input: {
+          brief,
+          research: writerResearch,
+          analysis: completedAnalysis.result,
+          tone: brief.tone,
+          deliverableType: brief.deliverableType,
+          previousContent: completedWriter.result?.content,
+          revisionInstructions: quality.revisionInstructions,
+          revisionAttempt,
+        },
+        maxAttempts: 1,
+      });
+      completedWriter = await executeCreatedTask(atlas, writerTask);
+      quality = qualityReport(brief, completedWriter, completedResearch, completedAnalysis, revisionAttempt);
+    }
+
+    if (!quality.passed) {
+      throw new Error(`Delivery blocked by customer quality gate after ${quality.revisionAttempt} revision attempt(s): ${quality.blockers.map((item) => item.message).join(" | ")}`);
+    }
+
     const deliverable = completedWriter.result?.content;
     if (typeof deliverable !== "string" || deliverable.trim().length < 100) throw new Error("Writer stage did not produce a usable deliverable");
 
-    const deliveryTask = atlas.createTask(`Package deliverable: ${brief.projectName}`, `Create a delivery-ready artifact for the verified ${brief.deliverableType}.`, "high", {
+    const deliveryTask = atlas.createTask(`Package deliverable: ${brief.projectName}`, `Create a delivery-ready artifact only after customer quality verification.`, "high", {
       missionId: mission.id, kind: "delivery", assignedAgent: "operator",
-      input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable }, maxAttempts: 1,
+      input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable, qualityGate: quality }, maxAttempts: 1,
     });
     const completedDelivery = await executeCreatedTask(atlas, deliveryTask);
     const artifact = completedDelivery.result?.artifact;
     if (!artifact || typeof artifact !== "object") throw new Error("Delivery stage did not produce an artifact");
 
     atlas.updateMissionStatus(mission.id, "completed");
-    return { missionId: mission.id, researchTask: completedResearch, analysisTask: completedAnalysis, writerTask: completedWriter, deliveryTask: completedDelivery, deliverable, artifact: artifact as DeliveryArtifact };
+    return { missionId: mission.id, researchTask: completedResearch, analysisTask: completedAnalysis, writerTask: completedWriter, deliveryTask: completedDelivery, deliverable, artifact: artifact as DeliveryArtifact, qualityGate: quality };
   } catch (error) {
     const currentMission = atlas.getState().missions?.find((item) => item.id === mission.id);
     if (currentMission?.status === "running") atlas.updateMissionStatus(mission.id, "failed");
