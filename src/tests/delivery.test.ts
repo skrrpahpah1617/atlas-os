@@ -104,6 +104,21 @@ async function run(): Promise<void> {
   };
   assert.equal(verifyTaskResult(forgedQuality).ok, false, "verifier must independently reject a forged passing report");
 
+  const mismatchedScore = task();
+  mismatchedScore.result = {
+    agent: "operator",
+    status: "completed",
+    summary: "Artifact",
+    artifact: {
+      filename: "mismatched-score.md",
+      mimeType: "text/markdown",
+      content: packagedContent,
+      byteLength: Buffer.byteLength(packagedContent, "utf8"),
+      qualityGate: { ...passingQualityGate, score: Math.max(80, passingQualityGate.score - 1) },
+    },
+  };
+  assert.equal(verifyTaskResult(mismatchedScore).ok, false, "verifier must reject a report whose score disagrees with the independent evaluation");
+
   const corruptArtifact = task();
   corruptArtifact.result = {
     agent: "operator",
