@@ -2,6 +2,29 @@ import type { AtlasTask } from "./types";
 
 export interface VerificationResult { ok: boolean; reason?: string; }
 
+function isValidPassingQualityGate(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const report = value as Record<string, unknown>;
+  if (report.passed !== true) return false;
+  if (typeof report.score !== "number" || report.score < 80 || report.score > 100) return false;
+  if (!Array.isArray(report.blockers) || report.blockers.length > 0) return false;
+  if (!Array.isArray(report.warnings)) return false;
+  if (!Array.isArray(report.checks) || report.checks.length < 1) return false;
+  if (report.checks.some((check) => {
+    if (!check || typeof check !== "object") return true;
+    const item = check as Record<string, unknown>;
+    return typeof item.name !== "string" || typeof item.passed !== "boolean" || typeof item.blocking !== "boolean" || typeof item.detail !== "string";
+  })) return false;
+  if (report.checks.some((check) => {
+    const item = check as Record<string, unknown>;
+    return item.blocking === true && item.passed !== true;
+  })) return false;
+  if (!Array.isArray(report.revisionInstructions)) return false;
+  if (typeof report.evaluatedAt !== "string" || !report.evaluatedAt.trim()) return false;
+  if (typeof report.revisionAttempt !== "number" || report.revisionAttempt < 0 || !Number.isInteger(report.revisionAttempt)) return false;
+  return true;
+}
+
 export function verifyTaskResult(task: AtlasTask): VerificationResult {
   if (!task.result || typeof task.result !== "object") return { ok: false, reason: "Agent completed without a structured result." };
   if (task.result.status !== "completed") return { ok: false, reason: `Agent result status must be completed, received ${JSON.stringify(task.result.status)}.` };
@@ -60,9 +83,8 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     if (typeof candidate.filename !== "string" || !candidate.filename.trim()) return { ok: false, reason: "Delivery artifact is missing a filename." };
     if (candidate.mimeType !== "text/markdown") return { ok: false, reason: "Delivery artifact must be a Markdown document." };
     if (typeof candidate.content !== "string" || candidate.content.trim().length < 100) return { ok: false, reason: "Delivery artifact is missing substantial content." };
-    if (typeof candidate.byteLength !== "number" || candidate.byteLength <= 0) return { ok: false, reason: "Delivery artifact is missing a valid byte length." };
-    const qualityGate = candidate.qualityGate;
-    if (!qualityGate || typeof qualityGate !== "object" || (qualityGate as Record<string, unknown>).passed !== true) return { ok: false, reason: "Delivery is blocked until the independent customer quality gate passes." };
+    if (typeof candidate.byteLength !== "number" || candidate.byteLength !== Buffer.byteLength(candidate.content, "utf8")) return { ok: false, reason: "Delivery artifact byte length does not match its content." };
+    if (!isValidPassingQualityGate(candidate.qualityGate)) return { ok: false, reason: "Delivery is blocked because the customer quality report is missing, malformed, or not independently verifiable." };
   }
 
   return { ok: true };
