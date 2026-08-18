@@ -50,6 +50,11 @@ async function run(): Promise<void> {
   assert.equal(paidDecision.allowed, false, "model calls and non-zero estimated spend must be blocked under the default zero-cost budget");
   assert.match(paidDecision.reason ?? "", /model calls budget exceeded/);
 
+  const externalModelTask = task({ input: { allowExternalModel: true } });
+  const externalModelDecision = authorizeTaskStart(state, externalModelTask);
+  assert.equal(externalModelDecision.allowed, false, "external model use must be explicitly budgeted and is blocked by the zero-cost default");
+  assert.equal(externalModelDecision.estimate.modelCalls, 1);
+
   state.tasks.push({ ...freeTask, status: "completed", attempts: 1, resourceUsage: { modelCalls: 0, toolCalls: 2, externalRequests: 2, retries: 0, runtimeMs: 100, estimatedCostUsd: 0 } });
   const usage = getBudgetUsage(state, mission.id);
   assert.equal(usage.toolCalls, 2);
