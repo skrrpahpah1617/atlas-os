@@ -4,7 +4,24 @@ import { verifyTaskResult } from "../core/verifier";
 import type { AtlasTask } from "../core/types";
 
 function passingQualityGate() {
-  return { passed: true, blockers: [], warnings: [], checks: [{ name: "test", passed: true, blocking: true, detail: "verified" }], revisionInstructions: [], evaluatedAt: new Date().toISOString(), revisionAttempt: 0 };
+  return {
+    passed: true,
+    blockers: [],
+    warnings: [],
+    checks: [{ name: "test", passed: true, blocking: true, detail: "verified" }],
+    revisionInstructions: [],
+    evaluatedAt: new Date().toISOString(),
+    revisionAttempt: 0,
+    adversarialReview: {
+      passed: true,
+      blockers: [],
+      warnings: [],
+      traceability: [],
+      revisionInstructions: [],
+      reviewedAt: new Date().toISOString(),
+      revisionAttempt: 0,
+    },
+  };
 }
 
 function task(): AtlasTask {
@@ -31,6 +48,31 @@ async function run(): Promise<void> {
   await assert.rejects(() => operatorAgent.run(bypass), /quality gate did not pass/);
   const bypassResult: AtlasTask = { ...bypass, result: { agent: "operator", status: "completed", summary: "Delivery completed", artifact: { filename: "bypass.md", mimeType: "text/markdown", content: "A long enough artifact that must still be rejected without a passing quality gate.", byteLength: 81 } } };
   assert.equal(verifyTaskResult(bypassResult).ok, false);
+
+  const adversarialBypass = task();
+  const passing = passingQualityGate();
+  adversarialBypass.input = {
+    ...adversarialBypass.input,
+    qualityGate: {
+      ...passing,
+      adversarialReview: {
+        ...passing.adversarialReview,
+        passed: false,
+        blockers: [{ severity: "critical", category: "unsupported-claim", message: "unsupported claim" }],
+      },
+    },
+  };
+  await assert.rejects(() => operatorAgent.run(adversarialBypass), /adversarial customer review did not pass/);
+  assert.equal(verifyTaskResult({
+    ...adversarialBypass,
+    result: {
+      agent: "operator",
+      status: "completed",
+      summary: "Delivery completed",
+      qualityGate: adversarialBypass.input.qualityGate,
+      artifact: { filename: "blocked.md", mimeType: "text/markdown", content: "A long enough artifact that must still be rejected after adversarial review fails.", byteLength: 80 },
+    },
+  }).ok, false);
 
   const missing = task();
   missing.result = { agent: "operator", status: "completed", summary: "Delivery completed" };

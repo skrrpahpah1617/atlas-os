@@ -1,10 +1,11 @@
 import type { AtlasProjectBrief } from "./brief";
 import type { AnalysisPackage, EvidenceItem } from "./analysis";
+import type { CustomerReviewReport } from "./customer-review";
 
 export type QualitySeverity = "critical" | "high" | "medium";
 export interface QualityIssue { severity: QualitySeverity; category: string; message: string; }
 export interface QualityCheck { name: string; passed: boolean; blocking: boolean; detail: string; }
-export interface DeliverableQualityReport { passed: boolean; blockers: QualityIssue[]; warnings: QualityIssue[]; checks: QualityCheck[]; revisionInstructions: string[]; evaluatedAt: string; revisionAttempt: number; }
+export interface DeliverableQualityReport { passed: boolean; blockers: QualityIssue[]; warnings: QualityIssue[]; checks: QualityCheck[]; revisionInstructions: string[]; evaluatedAt: string; revisionAttempt: number; adversarialReview?: CustomerReviewReport; }
 export interface DeliverableQualityInput { brief: AtlasProjectBrief; content: string; research: { evidence?: EvidenceItem[] }; analysis: AnalysisPackage; revisionAttempt?: number; }
 
 const FILLER_PATTERNS = [/as an ai language model/i, /in today's (?:fast[- ]paced|ever[- ]changing) world/i, /it's important to note/i, /delve into/i, /leverage synergies/i];
@@ -51,7 +52,7 @@ export function evaluateDeliverable(input: DeliverableQualityInput): Deliverable
   const evidence = Array.isArray(input.research.evidence) ? input.research.evidence : [];
   const evidencePassed = evidence.length > 0 && evidenceCoverage(evidence, content) >= Math.max(0.5, 1 / evidence.length);
   check("evidence traceability", evidencePassed, true, evidencePassed ? "Output is materially traceable to supplied evidence." : "Evidence support cannot be established for the output.");
-  if (!evidencePassed) block("critical", "evidence", "Material output is not sufficiently traceable to verified evidence.", "Ground material conclusions in the supplied evidence and avoid unsupported claims.");
+  if (!evidencePassed) block("critical", "evidence", "Material output is not sufficiently traceable to supplied evidence.", "Ground material conclusions in the supplied evidence and avoid unsupported claims.");
 
   const analysisPassed = input.analysis.evidenceCount > 0 && input.analysis.findings.length > 0 && input.analysis.evidenceReferences.length > 0;
   check("analysis integrity", analysisPassed, true, analysisPassed ? "A non-empty evidence-backed analysis package is present." : "Analysis is missing or invalid.");
