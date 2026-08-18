@@ -65,6 +65,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     });
     let completedWriter = await executeCreatedTask(atlas, writerTask);
     let quality = qualityReport(brief, completedWriter, completedResearch, completedAnalysis, 0);
+    atlas.emit("mission.quality_gate", { missionId: mission.id, taskId: completedWriter.id, passed: quality.passed, blockers: quality.blockers, warnings: quality.warnings, revisionAttempt: quality.revisionAttempt });
 
     for (let revisionAttempt = 1; !quality.passed && revisionAttempt <= MAX_REVISION_ATTEMPTS; revisionAttempt += 1) {
       writerTask = atlas.createTask(`Revise deliverable: ${brief.projectName} (attempt ${revisionAttempt})`, `Revise the deliverable using the independent quality findings: ${quality.revisionInstructions.join("; ")}`, "high", {
@@ -83,11 +84,10 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
       });
       completedWriter = await executeCreatedTask(atlas, writerTask);
       quality = qualityReport(brief, completedWriter, completedResearch, completedAnalysis, revisionAttempt);
+      atlas.emit("mission.quality_gate", { missionId: mission.id, taskId: completedWriter.id, passed: quality.passed, blockers: quality.blockers, warnings: quality.warnings, revisionAttempt: quality.revisionAttempt });
     }
 
-    if (!quality.passed) {
-      throw new Error(`Delivery blocked by customer quality gate after ${quality.revisionAttempt} revision attempt(s): ${quality.blockers.map((item) => item.message).join(" | ")}`);
-    }
+    if (!quality.passed) throw new Error(`Delivery blocked by customer quality gate after ${quality.revisionAttempt} revision attempt(s): ${quality.blockers.map((item) => item.message).join(" | ")}`);
 
     const deliverable = completedWriter.result?.content;
     if (typeof deliverable !== "string" || deliverable.trim().length < 100) throw new Error("Writer stage did not produce a usable deliverable");
