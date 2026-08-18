@@ -50,6 +50,7 @@ export type FailureClass =
   | "security"
   | "quality"
   | "verification"
+  | "budget"
   | "terminal";
 
 export type RecoveryAction =
@@ -60,6 +61,24 @@ export type RecoveryAction =
   | "block"
   | "fail";
 
+export interface ResourceUsage {
+  modelCalls: number;
+  toolCalls: number;
+  externalRequests: number;
+  retries: number;
+  runtimeMs: number;
+  estimatedCostUsd: number;
+}
+
+export interface MissionBudget {
+  maxModelCalls: number;
+  maxToolCalls: number;
+  maxExternalRequests: number;
+  maxRetries: number;
+  maxRuntimeMs: number;
+  maxEstimatedCostUsd: number;
+}
+
 export interface AtlasMission {
   id: string;
   title: string;
@@ -68,6 +87,7 @@ export interface AtlasMission {
   successCriteria: string[];
   priority: TaskPriority;
   status: MissionStatus;
+  budget?: MissionBudget;
   createdAt: string;
   updatedAt: string;
 }
@@ -95,6 +115,7 @@ export interface AtlasTask {
   status: TaskStatus;
   input?: Record<string, unknown>;
   result?: Record<string, unknown>;
+  resourceUsage?: ResourceUsage;
   attempts?: number;
   maxAttempts?: number;
   nextAttemptAt?: string;
