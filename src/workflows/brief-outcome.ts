@@ -2,7 +2,7 @@ import type { AtlasProjectBrief } from "../core/brief";
 import { validateProjectBrief } from "../core/brief";
 import { AtlasCore } from "../core/atlas";
 import type { AtlasTask } from "../core/types";
-import type { DeliveryArtifact } from "../core/delivery";
+import { renderDeliveryContent, type DeliveryArtifact } from "../core/delivery";
 import { verifyTaskResult } from "../core/verifier";
 import { evaluateDeliverable, type DeliverableQualityReport } from "../core/quality-gate";
 
@@ -72,9 +72,10 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
 
     const qualityReports: DeliverableQualityReport[] = [];
     for (let revisionAttempt = 0; revisionAttempt <= MAX_QUALITY_REVISIONS; revisionAttempt += 1) {
+      const qualityContent = renderDeliveryContent(brief.projectName, brief.deliverableType, deliverable);
       const report = evaluateDeliverable({
         brief,
-        content: deliverable,
+        content: qualityContent,
         research: completedResearch.result as { evidence?: Array<{ source?: string; observation?: string; relevance?: string }> },
         analysis: completedAnalysis.result?.analysis as { summary: string; findings: string[]; evidenceReferences: number[]; evidenceCount: number },
         revisionAttempt,
