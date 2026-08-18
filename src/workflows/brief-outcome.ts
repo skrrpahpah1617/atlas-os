@@ -53,7 +53,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     const completedAnalysis = await executeCreatedTask(atlas, analysisTask);
 
     const writerResearch = { ...completedResearch.result, analysis: completedAnalysis.result };
-    let writerTask = atlas.createTask(`Produce deliverable: ${brief.projectName}`, `Produce the requested ${brief.deliverableType} from the client brief, verified research, and evidence-backed analysis.`, "high", { missionId: mission.id, kind: "content-generation", assignedAgent: "writer", input: { brief, research: writerResearch, analysis: completedAnalysis.result, tone: brief.tone, deliverableType: brief.deliverableType }, maxAttempts: 1 });
+    let writerTask = atlas.createTask(`Produce deliverable: ${brief.projectName}`, `Produce the requested ${brief.deliverableType} from the client brief, verified research, and evidence-backed analysis.`, "high", { missionId: mission.id, kind: "content-generation", assignedAgent: "writer", input: { brief, research: writerResearch, analysis: completedAnalysis.result, tone: brief.tone, deliverableType: brief.deliverableType, qualityReviewPending: true }, maxAttempts: 1 });
     let completedWriter = await executeCreatedTask(atlas, writerTask);
     let quality = qualityReport(brief, completedWriter, completedResearch, completedAnalysis, 0);
     atlas.emit("mission.quality_gate", { missionId: mission.id, taskId: completedWriter.id, passed: quality.passed, blockers: quality.blockers, warnings: quality.warnings, revisionAttempt: quality.revisionAttempt });
@@ -63,7 +63,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
         missionId: mission.id,
         kind: "content-generation",
         assignedAgent: "writer",
-        input: { brief, research: writerResearch, analysis: completedAnalysis.result, tone: brief.tone, deliverableType: brief.deliverableType, previousContent: completedWriter.result?.content, revisionInstructions: quality.revisionInstructions, revisionAttempt },
+        input: { brief, research: writerResearch, analysis: completedAnalysis.result, tone: brief.tone, deliverableType: brief.deliverableType, previousContent: completedWriter.result?.content, revisionInstructions: quality.revisionInstructions, revisionAttempt, qualityReviewPending: true },
         maxAttempts: 1,
       });
       completedWriter = await executeCreatedTask(atlas, writerTask);
