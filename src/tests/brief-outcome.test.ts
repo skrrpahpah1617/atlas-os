@@ -24,7 +24,24 @@ async function runOutcomeWorkflowTests(): Promise<void> {
         JSON.stringify({
           choices: [{
             message: {
-              content: "This is a substantial client-ready deliverable grounded in the supplied evidence, written in a natural professional style with specific reasoning and useful detail for the intended audience.",
+              content: [
+                "# Market Report",
+                "",
+                "## Executive assessment",
+                "This report is evidence-backed and written for business decision makers. It uses relevant public research to assess the available service information without inventing facts.",
+                "",
+                "## Evidence and findings",
+                "The public research source at https://example.com/source states that the company offers professional services and a contact path for consultations. This verified observation supports the finding that a prospective customer can identify both a service offering and a route for consultation from the public information reviewed.",
+                "",
+                "## Implications",
+                "For a business decision maker, the evidence indicates a clear public service proposition and an observable consultation path. The conclusion is limited to what the verified source supports; the research does not establish pricing, capacity, performance, or customer outcomes that are not stated in the source.",
+                "",
+                "## Recommendation",
+                "Use the verified public research as the basis for further qualification and client-specific diligence. Before making stronger commercial claims, obtain additional evidence from authoritative sources and document each material claim against its source.",
+                "",
+                "## Source boundary",
+                "This report uses the relevant public research source supplied by the research stage and distinguishes verified observations from conclusions. It does not add unsupported statistics, quotations, credentials, or market claims.",
+              ].join("\\n"),
             },
           }],
         }),
@@ -83,8 +100,13 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     assert.equal(result.researchTask.result?.sourceErrors instanceof Array, true);
     assert.equal(result.writerTask.status, "completed");
     assert.equal(result.writerTask.result?.researchEvidenceCount, evidenceAdded);
+    assert.ok(result.qualityReports.length >= 1);
+    assert.equal(result.qualityReports.at(-1)?.passed, true, "the final customer-quality gate must pass before delivery");
+    assert.equal(result.qualityReports.at(-1)?.blockers.length, 0);
     assert.equal(result.deliveryTask.status, "completed");
     assert.equal(result.deliveryTask.result?.agent, "operator");
+    assert.equal(result.deliveryTask.result?.successCriteriaMet?.includes("customer quality verified"), true);
+    assert.equal(result.artifact.qualityGate.passed, true);
     assert.equal(typeof result.artifact.content, "string");
     assert.ok(result.artifact.content.length >= 100);
     assert.equal(result.artifact.mimeType, "text/markdown");
