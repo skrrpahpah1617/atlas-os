@@ -59,9 +59,10 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     const artifact = task.result.artifact;
     const qualityGate = task.result.qualityGate;
     if (!qualityGate || typeof qualityGate !== "object") return { ok: false, reason: "Delivery cannot be verified without an explicit customer quality gate report." };
-    const qualityReport = qualityGate as { passed?: unknown; blockers?: unknown };
+    const qualityReport = qualityGate as { passed?: unknown; blockers?: unknown; adversarialReview?: { passed?: unknown } };
     if (qualityReport.passed !== true) return { ok: false, reason: "Delivery cannot be verified without a passing customer quality gate." };
     if (!Array.isArray(qualityReport.blockers) || qualityReport.blockers.length > 0) return { ok: false, reason: "Delivery quality report contains blocking defects." };
+    if (qualityReport.adversarialReview?.passed !== true) return { ok: false, reason: "Delivery cannot be verified without an explicit passing adversarial customer review." };
     if (!artifact || typeof artifact !== "object") return { ok: false, reason: "Delivery cannot be verified without an artifact object." };
     const candidate = artifact as Record<string, unknown>;
     if (typeof candidate.filename !== "string" || !candidate.filename.trim()) return { ok: false, reason: "Delivery artifact is missing a filename." };
