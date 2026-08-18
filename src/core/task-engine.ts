@@ -6,6 +6,7 @@ import { createFollowUpTask, planFollowUp } from "./decision-engine";
 import { verifyTaskResult } from "./verifier";
 import { classifyFailure } from "./failure-classifier";
 import { createMissionCheckpoint } from "./checkpoints";
+import { authorizeTaskStart, budgetExceeded, getBudgetUsage, getMissionBudget, recordTaskResourceUsage } from "./economic-governor";
 import { ATLAS_CONFIG } from "./config";
 
 export interface TaskEngineOptions { taskTimeoutMs?: number; }
@@ -42,6 +43,26 @@ export class TaskEngine {
     if (task.status !== "pending") throw new Error(`Task is not executable from status: ${task.status}`);
     const now = Date.now();
     if (task.nextAttemptAt && Date.parse(task.nextAttemptAt) > now) throw new Error(`Task is waiting for retry until ${task.nextAttemptAt}`);
+
+    const budgetDecision = authorizeTaskStart(this.state, task);
+    if (!budgetDecision.allowed) {
+      task.failureClass = "budget";
+      task.recoveryAction = "block";
+      task.lastError = budgetDecision.reason;
+      task.status = "failed";
+      task.nextAttemptAt = undefined;
+      task.updatedAt = new Date().toISOString();
+      this.emit("task.budget_blocked", {
+        taskId: task.id,
+        missionId: task.missionId,
+        reason: budgetDecision.reason,
+        usage: budgetDecision.usage,
+        estimate: budgetDecision.estimate,
+        budget: budgetDecision.budget,
+      });
+      return;
+    }
+
     task.status = "running";
     task.updatedAt = new Date().toISOString();
     task.attempts = (task.attempts ?? 0) + 1;
@@ -62,6 +83,13 @@ export class TaskEngine {
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
       await this.withTimeout(agent.run(task, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
+
+      recordTaskResourceUsage(task);
+      const mission = this.state.missions?.find((item) => item.id === task.missionId);
+      const actualUsage = getBudgetUsage(this.state, task.missionId);
+      const exceeded = budgetExceeded(actualUsage, getMissionBudget(mission));
+      if (exceeded) throw new Error(`Economic governor blocked completed task: ${exceeded}.`);
+
       const verification = verifyTaskResult(task);
       if (!verification.ok) {
         this.emit("task.verification_failed", { taskId: task.id, agentId, reason: verification.reason });
@@ -78,7 +106,7 @@ export class TaskEngine {
       task.updatedAt = new Date().toISOString();
       const checkpoint = createMissionCheckpoint(this.state, task);
       if (checkpoint) this.emit("mission.checkpoint_created", { missionId: checkpoint.missionId, taskId: checkpoint.taskId, checkpointId: checkpoint.id, stage: checkpoint.stage, stateHash: checkpoint.stateHash });
-      this.emit("task.completed", { taskId: task.id, agentId, attempts: task.attempts });
+      this.emit("task.completed", { taskId: task.id, agentId, attempts: task.attempts, resourceUsage: task.resourceUsage });
       this.state.status = "idle";
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

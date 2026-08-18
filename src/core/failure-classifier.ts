@@ -16,6 +16,13 @@ const SECURITY_PATTERNS = [
   /permission denied/i,
 ];
 
+const BUDGET_PATTERNS = [
+  /economic governor/i,
+  /budget exceeded/i,
+  /zero-cost/i,
+  /resource allowance/i,
+];
+
 const QUALITY_PATTERNS = [
   /quality gate/i,
   /customer quality/i,
@@ -80,6 +87,10 @@ export function classifyFailure(error: unknown, task?: AtlasTask): FailureAssess
 
   if (matches(SECURITY_PATTERNS, message)) {
     return { class: "security", action: "block", retryable: false, reason: "A security boundary rejected the operation; automatic retry is unsafe." };
+  }
+
+  if (matches(BUDGET_PATTERNS, message)) {
+    return { class: "budget", action: "block", retryable: false, reason: "The configured resource or zero-cost allowance would be exceeded; ATLAS must stop or use a safe free alternative." };
   }
 
   if (matches(QUALITY_PATTERNS, message) || task?.kind === "content-generation" && /quality|customer/i.test(message)) {
