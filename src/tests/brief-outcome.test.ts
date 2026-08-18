@@ -24,7 +24,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
         JSON.stringify({
           choices: [{
             message: {
-              content: "This is a substantial client-ready deliverable grounded in the supplied evidence, written in a natural professional style with specific reasoning and useful detail for the intended audience.",
+              content: "This direct and professional market report is for business decision makers. It uses relevant public research to identify professional services and a contact path for consultations, then turns those verified findings into actionable recommendations. The report is evidence-backed because its recommendations stay within the supplied research and clearly connect to the observed professional services and consultation path. The analysis explains what the evidence means for the requested market report, avoids invented facts, and gives the intended audience practical next steps. Each recommendation is tied to the supplied research so the client can understand the reasoning, assess the evidence, and use the result in a real business decision.",
             },
           }],
         }),
@@ -33,18 +33,10 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     }
 
     if (url.includes("/search?")) {
-      if (failSearch) {
-        return new Response("search unavailable", { status: 503 });
-      }
+      if (failSearch) return new Response("search unavailable", { status: 503 });
       return new Response(
         JSON.stringify({
-          results: [
-            {
-              title: "Research Source",
-              url: "https://example.com/source",
-              content: "A public research source with professional services and a contact path for consultations.",
-            },
-          ],
+          results: [{ title: "Research Source", url: "https://example.com/source", content: "A public research source with professional services and a contact path for consultations." }],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
@@ -83,6 +75,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     assert.equal(result.researchTask.result?.sourceErrors instanceof Array, true);
     assert.equal(result.writerTask.status, "completed");
     assert.equal(result.writerTask.result?.researchEvidenceCount, evidenceAdded);
+    assert.equal(result.qualityGate.passed, true);
     assert.equal(result.deliveryTask.status, "completed");
     assert.equal(result.deliveryTask.result?.agent, "operator");
     assert.equal(typeof result.artifact.content, "string");
