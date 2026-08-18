@@ -27,9 +27,10 @@ async function run(): Promise<void> {
   assert.ok(Number(artifact.byteLength) > 0);
 
   const bypass = task();
-  delete bypass.input?.qualityGate;
+  if (bypass.input) delete bypass.input.qualityGate;
   await assert.rejects(() => operatorAgent.run(bypass), /quality gate did not pass/);
-  assert.equal(verifyTaskResult({ ...bypass, result: { agent: "operator", status: "completed", summary: "Delivery completed", artifact: { filename: "bypass.md", mimeType: "text/markdown", content: "A long enough artifact that must still be rejected without a passing quality gate.", byteLength: 81 } } }).ok, false);
+  const bypassResult: AtlasTask = { ...bypass, result: { agent: "operator", status: "completed", summary: "Delivery completed", artifact: { filename: "bypass.md", mimeType: "text/markdown", content: "A long enough artifact that must still be rejected without a passing quality gate.", byteLength: 81 } } };
+  assert.equal(verifyTaskResult(bypassResult).ok, false);
 
   const missing = task();
   missing.result = { agent: "operator", status: "completed", summary: "Delivery completed" };
