@@ -38,7 +38,7 @@ function independentlyVerifyDeliveryQuality(task: AtlasTask, artifact: Record<st
   const brief = task.input?.brief;
   const research = task.input?.research;
   const analysis = task.input?.analysis;
-  const content = task.input?.content;
+  const content = artifact.content;
   const suppliedQualityGate = artifact.qualityGate;
 
   if (!brief || typeof brief !== "object") return { ok: false, reason: "Delivery verification requires the original validated client brief." };
@@ -69,7 +69,7 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
   if (!task.result || typeof task.result !== "object") return { ok: false, reason: "Agent completed without a structured result." };
   if (task.result.status !== "completed") return { ok: false, reason: `Agent result status must be completed, received ${JSON.stringify(task.result.status)}.` };
   if (typeof task.result.summary !== "string" || !task.result.summary.trim()) return { ok: false, reason: "Agent result is missing a non-empty summary." };
-  if (task.result.degraded === true) return { ok: false, reason: "Agent reported degraded execution; a degraded result cannot be treated as verified success." };
+  if (task.result.degraded === true) return { ok: false, reason: "Agent reported degraded execution; a degraded result cannot be treated as verified success." }
 
   if (task.kind === "prospecting") {
     const prospectsFound = task.result.prospectsFound;
