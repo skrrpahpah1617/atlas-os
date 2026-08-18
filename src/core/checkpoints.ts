@@ -25,7 +25,15 @@ function inferStage(task: AtlasTask): MissionCheckpointStage | undefined {
 
 function hashState(state: AtlasState, missionId: string, task: AtlasTask): string {
   const mission = state.missions?.find((item) => item.id === missionId);
-  const stable = { mission, task: { id: task.id, kind: task.kind, result: task.result } };
+  const stableMission = mission ? {
+    id: mission.id,
+    title: mission.title,
+    objective: mission.objective,
+    constraints: mission.constraints,
+    successCriteria: mission.successCriteria,
+    priority: mission.priority,
+  } : null;
+  const stable = { mission: stableMission, task: { id: task.id, kind: task.kind, result: task.result } };
   return createHash("sha256").update(JSON.stringify(stable)).digest("hex");
 }
 
@@ -36,13 +44,9 @@ export function createMissionCheckpoint(state: AtlasState, task: AtlasTask): Atl
   const existing = (state.checkpoints ?? []).find((item) => item.missionId === task.missionId && item.taskId === task.id && item.stage === stage);
   if (existing) return existing;
   const artifact = task.result?.artifact;
-  const artifactRefs = Array.isArray(task.result?.artifactRefs)
-    ? task.result.artifactRefs.filter((item): item is string => typeof item === "string")
-    : [];
+  const artifactRefs = Array.isArray(task.result?.artifactRefs) ? task.result.artifactRefs.filter((item): item is string => typeof item === "string") : [];
   if (artifact && typeof artifact === "object" && typeof (artifact as { filename?: unknown }).filename === "string") artifactRefs.push((artifact as { filename: string }).filename);
-  const evidenceRefs = Array.isArray(task.result?.evidenceReferences)
-    ? task.result.evidenceReferences.filter((item): item is number => typeof item === "number" && Number.isFinite(item))
-    : [];
+  const evidenceRefs = Array.isArray(task.result?.evidenceReferences) ? task.result.evidenceReferences.filter((item): item is number => typeof item === "number" && Number.isFinite(item)) : [];
   const checkpoint: AtlasCheckpoint = {
     id: crypto.randomUUID(),
     missionId: task.missionId,
