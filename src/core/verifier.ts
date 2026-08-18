@@ -55,12 +55,15 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
 
   if (task.kind === "delivery") {
     const artifact = task.result.artifact;
+    const qualityGate = task.result.qualityGate;
+    if (!qualityGate || typeof qualityGate !== "object" || qualityGate.passed !== true) return { ok: false, reason: "Delivery cannot be verified without an explicit passing customer quality gate." };
+    if (!Array.isArray(qualityGate.blockers) || qualityGate.blockers.length > 0) return { ok: false, reason: "Delivery quality report contains blocking defects." };
     if (!artifact || typeof artifact !== "object") return { ok: false, reason: "Delivery cannot be verified without an artifact object." };
     const candidate = artifact as Record<string, unknown>;
     if (typeof candidate.filename !== "string" || !candidate.filename.trim()) return { ok: false, reason: "Delivery artifact is missing a filename." };
     if (candidate.mimeType !== "text/markdown") return { ok: false, reason: "Delivery artifact must be a Markdown document." };
     if (typeof candidate.content !== "string" || candidate.content.trim().length < 100) return { ok: false, reason: "Delivery artifact is missing substantial content." };
-    if (typeof candidate.byteLength !== "number" || candidate.byteLength <= 0) return { ok: false, reason: "Delivery artifact is missing a valid byte length." };
+    if (typeof candidate.byteLength !== "number" || candidate.byteLength !== Buffer.byteLength(candidate.content, "utf8")) return { ok: false, reason: "Delivery artifact byte length does not match its content." };
   }
 
   return { ok: true };
