@@ -12,7 +12,7 @@ async function run(): Promise<void> {
     tone: "Direct and analytical",
     deliverableType: "Research report",
     successCriteria: ["Every finding has a source"],
-    referenceUrls: ["https://example.com"],
+    referenceUrls: ["https://93.184.216.34"],
   };
 
   const task: AtlasTask = {
@@ -44,7 +44,7 @@ async function run(): Promise<void> {
   assert.equal(task.result?.evidenceAdded, 3);
   assert.equal(Array.isArray(task.result?.sources), true);
   assert.equal(Array.isArray(task.result?.evidence), true);
-  assert.equal(task.result?.website, "https://example.com/", "web URLs are normalized through the safe fetch boundary");
+  assert.equal(task.result?.website, "https://93.184.216.34/", "web URLs are normalized through the safe fetch boundary");
 
   const invalidTask: AtlasTask = {
     ...task,
