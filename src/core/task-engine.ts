@@ -6,6 +6,7 @@ import { createFollowUpTask, planFollowUp } from "./decision-engine";
 import { verifyTaskResult } from "./verifier";
 import { classifyFailure } from "./failure-classifier";
 import { createMissionCheckpoint } from "./checkpoints";
+import { saveState } from "../data/store";
 import { ATLAS_CONFIG } from "./config";
 
 export interface TaskEngineOptions { taskTimeoutMs?: number; }
@@ -15,13 +16,36 @@ export class TaskEngine {
   private readonly taskTimeoutMs: number;
   constructor(private state: AtlasState, options: TaskEngineOptions = {}) {
     this.taskTimeoutMs = Math.max(1, options.taskTimeoutMs ?? ATLAS_CONFIG.limits.defaultTaskTimeoutMs);
+    this.recoverInterruptedTasks();
+  }
+
+  private recoverInterruptedTasks(): void {
+    const now = Date.now();
+    let recovered = false;
+    for (const task of this.state.tasks) {
+      if (task.status !== "running") continue;
+      const expiry = task.leaseExpiresAt ? Date.parse(task.leaseExpiresAt) : 0;
+      if (expiry > now) continue;
+      task.status = "pending";
+      task.nextAttemptAt = new Date(now).toISOString();
+      task.leaseOwner = undefined;
+      task.leaseToken = undefined;
+      task.leaseExpiresAt = undefined;
+      task.failureClass = "transient";
+      task.recoveryAction = "retry";
+      task.lastError = "Recovered interrupted task after worker restart or expired lease.";
+      task.updatedAt = new Date(now).toISOString();
+      this.state.events.push({ id: crypto.randomUUID(), type: "task.recovered", timestamp: new Date(now).toISOString(), payload: { taskId: task.id, reason: task.lastError } });
+      recovered = true;
+    }
+    if (this.state.events.length > ATLAS_CONFIG.limits.maxEvents) this.state.events.splice(0, this.state.events.length - ATLAS_CONFIG.limits.maxEvents);
+    if (recovered) saveState(this.state);
   }
 
   async execute(task: AtlasTask): Promise<void> {
     if (task.status !== "pending") throw new Error(`Task is not executable from status: ${task.status}`);
     const now = Date.now();
     if (task.nextAttemptAt && Date.parse(task.nextAttemptAt) > now) throw new Error(`Task is waiting for retry until ${task.nextAttemptAt}`);
-
     task.status = "running";
     task.updatedAt = new Date().toISOString();
     task.attempts = (task.attempts ?? 0) + 1;
@@ -31,46 +55,34 @@ export class TaskEngine {
     task.recoveryAction = undefined;
     task.lastError = undefined;
     this.state.status = "running";
-
     logger.info("Task started", { taskId: task.id, title: task.title, attempt: task.attempts, maxAttempts: task.maxAttempts });
 
     try {
       const agentId = task.assignedAgent ?? routeTask(task);
       task.assignedAgent = agentId;
       this.emit("task.routed", { taskId: task.id, agentId });
-      logger.info("Task routed", { taskId: task.id, agentId });
-
       const agent = agentRegistry.get(agentId);
       if (!agent) throw new Error(`No agent registered for route: ${agentId}`);
-
       this.emit("agent.started", { taskId: task.id, agentId });
-      logger.info("Agent started", { taskId: task.id, agentId });
-
       const controller = new AbortController();
       await this.withTimeout(agent.run(task, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
-
       const verification = verifyTaskResult(task);
       if (!verification.ok) {
         this.emit("task.verification_failed", { taskId: task.id, agentId, reason: verification.reason });
         throw new Error(`Task result verification failed: ${verification.reason}`);
       }
-
       const checkpoint = createMissionCheckpoint(this.state, task);
       if (checkpoint) this.emit("mission.checkpoint_created", { missionId: checkpoint.missionId, taskId: checkpoint.taskId, checkpointId: checkpoint.id, stage: checkpoint.stage, stateHash: checkpoint.stateHash });
-
       const followUpPlan = planFollowUp(task.result);
       if (followUpPlan) {
         if (this.state.tasks.length >= ATLAS_CONFIG.limits.maxTasks) throw new Error(`Task limit reached: ${ATLAS_CONFIG.limits.maxTasks}`);
         const followUpTask = createFollowUpTask(task, followUpPlan);
         this.state.tasks.push(followUpTask);
         this.emit("task.followup_created", { sourceTaskId: task.id, followUpTaskId: followUpTask.id, action: followUpPlan.action, agentId: followUpPlan.assignedAgent });
-        logger.info("Follow-up task created", { sourceTaskId: task.id, followUpTaskId: followUpTask.id, action: followUpPlan.action });
       }
-
       task.status = "completed";
       task.updatedAt = new Date().toISOString();
       this.emit("task.completed", { taskId: task.id, agentId, attempts: task.attempts });
-      logger.info("Task completed", { taskId: task.id, agentId });
       this.state.status = "idle";
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -81,35 +93,29 @@ export class TaskEngine {
       task.recoveryAction = assessment.action;
       task.lastError = message;
       this.emit("task.failure_classified", { taskId: task.id, class: assessment.class, action: assessment.action, retryable: assessment.retryable, reason: assessment.reason, error: message });
-
       if (assessment.class === "terminal" && /cancellation was not confirmed/i.test(message)) {
         task.maxAttempts = attempts;
         task.status = "failed";
         task.nextAttemptAt = undefined;
         task.updatedAt = new Date().toISOString();
         this.emit("task.cancellation_unconfirmed", { taskId: task.id, attempt: attempts, error: message });
-        logger.error("Task cancellation could not be confirmed; automatic retry disabled", { taskId: task.id, attempt: attempts, error: message });
         this.state.status = "error";
         throw error;
       }
-
       if (assessment.retryable && attempts < maxAttempts) {
         const delay = Math.min(ATLAS_CONFIG.limits.retryBaseDelayMs * 2 ** (attempts - 1), 60_000);
         task.status = "pending";
         task.nextAttemptAt = new Date(Date.now() + delay).toISOString();
         task.updatedAt = new Date().toISOString();
         this.emit("task.retry_scheduled", { taskId: task.id, attempt: attempts, nextAttemptAt: task.nextAttemptAt, delayMs: delay, error: message, failureClass: assessment.class });
-        logger.warn("Task retry scheduled", { taskId: task.id, attempt: attempts, maxAttempts, delayMs: delay, failureClass: assessment.class, error: message });
         this.state.status = "idle";
         return;
       }
-
       task.status = "failed";
       task.nextAttemptAt = undefined;
       task.updatedAt = new Date().toISOString();
       this.emit("task.failed", { taskId: task.id, error: message, attempts, maxAttempts, failureClass: assessment.class, recoveryAction: assessment.action });
-      logger.error("Task failed permanently", { taskId: task.id, error: message, attempts, maxAttempts, failureClass: assessment.class, recoveryAction: assessment.action });
-      this.state.status = assessment.action === "block" ? "error" : "error";
+      this.state.status = "error";
       throw error;
     }
   }
@@ -123,10 +129,7 @@ export class TaskEngine {
       timeout = setTimeout(async () => {
         timedOut = true;
         onTimeout();
-        const cancellationConfirmed = await Promise.race([
-          promise.then(() => true, () => true),
-          new Promise<boolean>((resolveGrace) => { setTimeout(() => resolveGrace(false), CANCELLATION_GRACE_MS); }),
-        ]);
+        const cancellationConfirmed = await Promise.race([promise.then(() => true, () => true), new Promise<boolean>((resolveGrace) => { setTimeout(() => resolveGrace(false), CANCELLATION_GRACE_MS); })]);
         reject(new Error(cancellationConfirmed ? message : `${message}; cancellation was not confirmed within ${CANCELLATION_GRACE_MS}ms`));
       }, timeoutMs);
     });
