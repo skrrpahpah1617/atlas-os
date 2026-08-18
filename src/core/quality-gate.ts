@@ -1,10 +1,11 @@
 import type { AtlasProjectBrief } from "./brief";
 import type { AnalysisPackage, EvidenceItem } from "./analysis";
+import type { CustomerReviewReport } from "./customer-review";
 
 export type QualitySeverity = "critical" | "high" | "medium";
 export interface QualityIssue { severity: QualitySeverity; category: string; message: string; }
 export interface QualityCheck { name: string; passed: boolean; blocking: boolean; detail: string; }
-export interface DeliverableQualityReport { passed: boolean; blockers: QualityIssue[]; warnings: QualityIssue[]; checks: QualityCheck[]; revisionInstructions: string[]; evaluatedAt: string; revisionAttempt: number; }
+export interface DeliverableQualityReport { passed: boolean; blockers: QualityIssue[]; warnings: QualityIssue[]; checks: QualityCheck[]; revisionInstructions: string[]; evaluatedAt: string; revisionAttempt: number; adversarialReview?: CustomerReviewReport; }
 export interface DeliverableQualityInput { brief: AtlasProjectBrief; content: string; research: { evidence?: EvidenceItem[] }; analysis: AnalysisPackage; revisionAttempt?: number; }
 
 const FILLER_PATTERNS = [/as an ai language model/i, /in today's (?:fast[- ]paced|ever[- ]changing) world/i, /it's important to note/i, /delve into/i, /leverage synergies/i];
