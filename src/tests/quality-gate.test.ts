@@ -31,7 +31,7 @@ async function run(): Promise<void> {
     brief,
     research,
     analysis,
-    content: "# Market report\n\nThis direct and professional market report identifies market signals for business decision makers and provides actionable recommendations grounded in the evidence-backed demand signal from example.com. The recommendations are practical and tied to the observed market demand signal.\n\nEvidence: example.com/source",
+    content: "# Market report\n\nThis direct and professional market report identifies meaningful market signals for business decision makers and provides actionable recommendations grounded in the evidence-backed demand signal from example.com. The analysis explains the observed market demand, distinguishes evidence from interpretation, and keeps the recommendations within the supplied public information. The recommendations are practical, specific, and tied to the observed demand signal so the intended audience can understand the reasoning and decide what to do next. This report is complete enough for a professional review, contains no invented facts or placeholders, and keeps the source boundary explicit. Evidence: example.com/source.",
   });
   assert.equal(strong.passed, true, "a complete evidence-backed deliverable should pass");
 
