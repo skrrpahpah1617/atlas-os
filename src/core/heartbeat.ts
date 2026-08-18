@@ -1,4 +1,4 @@
-import type { AtlasState, AtlasTask } from "./types";
+import type { AtlasState, AtlasTask, TaskPriority } from "./types";
 
 export interface HeartbeatOptions {
   maxTasks?: number;
@@ -22,14 +22,27 @@ export interface HeartbeatCore {
   emit(type: string, payload?: Record<string, unknown>): unknown;
 }
 
+const priorityRank: Record<TaskPriority, number> = {
+  critical: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
 function selectableTasks(state: AtlasState, missionId?: string): AtlasTask[] {
   const now = Date.now();
-  return state.tasks.filter((task) => {
-    if (task.status !== "pending") return false;
-    if (missionId && task.missionId !== missionId) return false;
-    if (!task.nextAttemptAt) return true;
-    return Date.parse(task.nextAttemptAt) <= now;
-  });
+  return state.tasks
+    .filter((task) => {
+      if (task.status !== "pending") return false;
+      if (missionId && task.missionId !== missionId) return false;
+      if (!task.nextAttemptAt) return true;
+      return Date.parse(task.nextAttemptAt) <= now;
+    })
+    .sort((a, b) => {
+      const priority = priorityRank[b.priority] - priorityRank[a.priority];
+      if (priority !== 0) return priority;
+      return a.createdAt.localeCompare(b.createdAt);
+    });
 }
 
 export async function runHeartbeat(core: HeartbeatCore, options: HeartbeatOptions = {}): Promise<HeartbeatReport> {
