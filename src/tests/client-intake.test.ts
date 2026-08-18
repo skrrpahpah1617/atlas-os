@@ -20,11 +20,7 @@ async function run(): Promise<void> {
     priority: "high",
     status: "qualified",
     score: 92,
-    evidence: [{
-      source: "https://northstar.example",
-      observation: "The company has a public contact path.",
-      relevance: "Commercial outreach signal",
-    }],
+    evidence: [{ source: "https://northstar.example", observation: "The company has a public contact path.", relevance: "Commercial outreach signal" }],
     discoveredAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
@@ -37,13 +33,10 @@ async function run(): Promise<void> {
     const url = String(input);
     if (url.includes("llm.example.test")) {
       return new Response(JSON.stringify({
-        choices: [{ message: { content: "This is a substantial, client-ready deliverable grounded in the supplied research. It explains the findings clearly, applies them to the requested audience, and provides concrete recommendations without inventing unsupported facts." } }],
+        choices: [{ message: { content: "This direct and professional market report is written for a business decision maker. It identifies meaningful market signals from public information, including services, pricing, contact paths, and automation signals, then turns those verified observations into actionable recommendations. The report is evidence-backed because the recommendations stay within the supplied research and distinguish observed facts from interpretation. It uses the supplied Northstar evidence and the public source at example.com/article, avoids invented facts, and explains the commercial implications clearly. The structure is complete enough for a professional decision maker to use the findings, assess the evidence, and decide practical next steps." } }],
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
-    return new Response("Research page with services, pricing, contact, and automation information.", {
-      status: 200,
-      headers: { "content-type": "text/html" },
-    });
+    return new Response("Research page with services, pricing, contact, and automation information.", { status: 200, headers: { "content-type": "text/html" } });
   }) as typeof fetch;
 
   try {
@@ -90,7 +83,4 @@ async function run(): Promise<void> {
   }
 }
 
-void run().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+void run().catch((error) => { console.error(error); process.exitCode = 1; });

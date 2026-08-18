@@ -48,19 +48,26 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
 
   if (task.kind === "content-generation") {
     const content = task.result.content;
-    if (typeof content !== "string" || content.trim().length < 100) return { ok: false, reason: "A client deliverable cannot be verified successful without substantial output content." };
+    if (typeof content !== "string" || !content.trim()) return { ok: false, reason: "A writer task cannot be verified without output content." };
     if (task.result.agent !== "writer") return { ok: false, reason: "Client content must be produced by the writer agent." };
     if (task.result.analysisProvided !== true) return { ok: false, reason: "Client content cannot be verified without an analysis package." };
+    const deferredQualityReview = task.input?.qualityReviewPending === true;
+    if (!deferredQualityReview && content.trim().length < 100) return { ok: false, reason: "A client deliverable cannot be verified successful without substantial output content." };
   }
 
   if (task.kind === "delivery") {
     const artifact = task.result.artifact;
+    const qualityGate = task.result.qualityGate;
+    if (!qualityGate || typeof qualityGate !== "object") return { ok: false, reason: "Delivery cannot be verified without an explicit customer quality gate report." };
+    const qualityReport = qualityGate as { passed?: unknown; blockers?: unknown };
+    if (qualityReport.passed !== true) return { ok: false, reason: "Delivery cannot be verified without a passing customer quality gate." };
+    if (!Array.isArray(qualityReport.blockers) || qualityReport.blockers.length > 0) return { ok: false, reason: "Delivery quality report contains blocking defects." };
     if (!artifact || typeof artifact !== "object") return { ok: false, reason: "Delivery cannot be verified without an artifact object." };
     const candidate = artifact as Record<string, unknown>;
     if (typeof candidate.filename !== "string" || !candidate.filename.trim()) return { ok: false, reason: "Delivery artifact is missing a filename." };
     if (candidate.mimeType !== "text/markdown") return { ok: false, reason: "Delivery artifact must be a Markdown document." };
     if (typeof candidate.content !== "string" || candidate.content.trim().length < 100) return { ok: false, reason: "Delivery artifact is missing substantial content." };
-    if (typeof candidate.byteLength !== "number" || candidate.byteLength <= 0) return { ok: false, reason: "Delivery artifact is missing a valid byte length." };
+    if (typeof candidate.byteLength !== "number" || candidate.byteLength !== Buffer.byteLength(candidate.content, "utf8")) return { ok: false, reason: "Delivery artifact byte length does not match its content." };
   }
 
   return { ok: true };
