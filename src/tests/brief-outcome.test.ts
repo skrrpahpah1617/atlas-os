@@ -9,6 +9,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
   const previousModel = process.env.ATLAS_LLM_MODEL;
   const previousSearchUrls = process.env.ATLAS_SEARXNG_URLS;
   let failSearch = false;
+  let alwaysPoor = false;
   let writerCalls = 0;
 
   process.env.ATLAS_LLM_BASE_URL = "https://llm.example.test/v1";
@@ -22,9 +23,9 @@ async function runOutcomeWorkflowTests(): Promise<void> {
       const body = JSON.parse(String(init?.body)) as { messages?: Array<{ content?: string }> };
       assert.equal(Array.isArray(body.messages), true);
       writerCalls += 1;
-      const content = writerCalls === 1
-        ? "This is a draft that is too short and lacks the required evidence-backed market report details."
-        : "This direct and professional market report is for business decision makers. It uses relevant public research to identify professional services and a contact path for consultations, then turns those verified findings into actionable recommendations. The report is evidence-backed because its recommendations stay within the supplied research and clearly connect to the observed professional services and consultation path. The analysis explains what the evidence means for the requested market report, avoids invented facts, and gives the intended audience practical next steps. Each recommendation is tied to the supplied research so the client can understand the reasoning, assess the evidence, and use the result in a real business decision.";
+      const poor = "This is a draft that is too short and lacks the required evidence-backed market report details.";
+      const strong = "This direct and professional market report is for business decision makers. It uses relevant public research to identify professional services and a contact path for consultations, then turns those verified findings into actionable recommendations. The report is evidence-backed because its recommendations stay within the supplied research and clearly connect to the observed professional services and consultation path. The analysis explains what the evidence means for the requested market report, avoids invented facts, and gives the intended audience practical next steps. Each recommendation is tied to the supplied research so the client can understand the reasoning, assess the evidence, and use the result in a real business decision.";
+      const content = alwaysPoor || writerCalls === 1 ? poor : strong;
       return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "content-type": "application/json" } });
     }
 
@@ -38,12 +39,9 @@ async function runOutcomeWorkflowTests(): Promise<void> {
 
   try {
     const atlas = new AtlasCore();
-    await assert.rejects(
-      () => runBriefOutcomeWorkflow({ projectName: "", objective: "", deliverableType: "report", requirements: [], constraints: [], successCriteria: ["done"], referenceUrls: [] }, atlas),
-      /Invalid project brief:/,
-    );
+    await assert.rejects(() => runBriefOutcomeWorkflow({ projectName: "", objective: "", deliverableType: "report", requirements: [], constraints: [], successCriteria: ["done"], referenceUrls: [] }, atlas), /Invalid project brief:/);
 
-    const result = await runBriefOutcomeWorkflow({
+    const brief = {
       projectName: "Outcome Workflow Test",
       objective: "Produce a research-backed market report",
       requirements: ["Use relevant public research"],
@@ -53,8 +51,9 @@ async function runOutcomeWorkflowTests(): Promise<void> {
       deliverableType: "market report",
       successCriteria: ["Report is evidence-backed"],
       referenceUrls: [],
-    }, atlas);
+    };
 
+    const result = await runBriefOutcomeWorkflow(brief, atlas);
     assert.ok(writerCalls >= 2, "a poor first draft must trigger an automatic revision");
     assert.equal(result.qualityGate.passed, true);
     assert.equal(result.writerTask.result?.revisionAttempt, 1);
@@ -63,12 +62,14 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     assert.equal(result.deliveryTask.result?.agent, "operator");
     assert.equal(atlas.getState().missions?.find((mission) => mission.id === result.missionId)?.status, "completed");
 
+    alwaysPoor = true;
+    const exhaustedProjectName = "Revision Exhaustion Test";
+    await assert.rejects(() => runBriefOutcomeWorkflow({ ...brief, projectName: exhaustedProjectName }, atlas), /Delivery blocked by customer quality gate after 2 revision attempt/);
+    assert.equal(atlas.getState().missions?.find((mission) => mission.title === exhaustedProjectName)?.status, "failed");
+
     failSearch = true;
     const failedProjectName = "Outcome Workflow Failure Test";
-    await assert.rejects(
-      () => runBriefOutcomeWorkflow({ projectName: failedProjectName, objective: "Research a market despite an unavailable search provider", requirements: ["Use public research"], constraints: [], deliverableType: "market report", successCriteria: ["Report is evidence-backed"], referenceUrls: [] }, atlas),
-      /Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|All web search providers failed/,
-    );
+    await assert.rejects(() => runBriefOutcomeWorkflow({ ...brief, projectName: failedProjectName }, atlas), /Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|All web search providers failed/);
     assert.equal(atlas.getState().missions?.find((mission) => mission.title === failedProjectName)?.status, "failed");
 
     console.log("ATLAS brief outcome workflow tests passed");
