@@ -37,7 +37,21 @@ async function run(): Promise<void> {
     const url = String(input);
     if (url.includes("llm.example.test")) {
       return new Response(JSON.stringify({
-        choices: [{ message: { content: "This is a substantial, client-ready deliverable grounded in the supplied research. It explains the findings clearly, applies them to the requested audience, and provides concrete recommendations without inventing unsupported facts." } }],
+        choices: [{ message: { content: [
+          "# Northstar Market Report",
+          "",
+          "## Market opportunity assessment",
+          "Northstar Labs has a public service proposition and a visible contact path. The report addresses the requirement to identify meaningful market signals using the verified public information collected for this project.",
+          "",
+          "## Evidence-backed findings",
+          "The verified source https://northstar.example/article indicates public services, pricing information, a contact path, and automation information. These are the material market signals supported by the supplied evidence. The source does not establish customer outcomes, market share, capacity, or performance beyond what is stated publicly.",
+          "",
+          "## Actionable next actions",
+          "The actionable next actions are to qualify the strongest service opportunity, validate the positioning with business decision makers, and gather additional authoritative evidence before making stronger commercial claims. These recommendations are evidence-backed and limited to the verified research.",
+          "",
+          "## Decision guidance",
+          "For a business decision maker, the evidence supports further qualification rather than an unsupported conclusion about market size or demand. Keep the next stage focused on verified public information and document each material claim against its source.",
+        ].join("\n") } }],
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
     return new Response("Research page with services, pricing, contact, and automation information.", {
