@@ -86,7 +86,11 @@ export function getBudgetUsage(state: AtlasState, missionId?: string): BudgetUsa
 }
 
 export function getResourceEstimate(task: AtlasTask): ResourceUsage {
-  return normalizeResourceUsage(task.input?.resourceEstimate);
+  const explicit = normalizeResourceUsage(task.input?.resourceEstimate);
+  const allowExternalModel = task.input?.allowExternalModel === true;
+  return allowExternalModel && explicit.modelCalls === 0
+    ? { ...explicit, modelCalls: 1 }
+    : explicit;
 }
 
 export function budgetExceeded(usage: BudgetUsage, budget: MissionBudget): string | undefined {
