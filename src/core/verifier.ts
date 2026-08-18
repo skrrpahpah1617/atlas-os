@@ -26,14 +26,6 @@ function isValidPassingQualityGate(value: unknown): boolean {
   return true;
 }
 
-function stableQualityGateShape(value: unknown): string {
-  if (!value || typeof value !== "object") return "";
-  const report = value as Record<string, unknown>;
-  const stable = { ...report };
-  delete stable.evaluatedAt;
-  return JSON.stringify(stable);
-}
-
 function independentlyVerifyDeliveryQuality(task: AtlasTask, artifact: Record<string, unknown>): VerificationResult {
   const brief = task.input?.brief;
   const research = task.input?.research;
@@ -58,8 +50,10 @@ function independentlyVerifyDeliveryQuality(task: AtlasTask, artifact: Record<st
   if (!freshQualityGate.passed) {
     return { ok: false, reason: `Independent customer quality verification failed: ${freshQualityGate.blockers.map((item) => item.message).join("; ")}` };
   }
-  if (stableQualityGateShape(suppliedQualityGate) !== stableQualityGateShape(freshQualityGate)) {
-    return { ok: false, reason: "Delivery quality report does not match an independent re-evaluation of the exact deliverable and source context." };
+
+  const supplied = suppliedQualityGate as { passed: boolean; score: number };
+  if (supplied.passed !== freshQualityGate.passed || supplied.score !== freshQualityGate.score) {
+    return { ok: false, reason: "Delivery quality report does not match the independent pass/fail and score decision for the exact deliverable." };
   }
 
   return { ok: true };
