@@ -67,8 +67,6 @@ export class TaskEngine {
         this.emit("task.verification_failed", { taskId: task.id, agentId, reason: verification.reason });
         throw new Error(`Task result verification failed: ${verification.reason}`);
       }
-      const checkpoint = createMissionCheckpoint(this.state, task);
-      if (checkpoint) this.emit("mission.checkpoint_created", { missionId: checkpoint.missionId, taskId: checkpoint.taskId, checkpointId: checkpoint.id, stage: checkpoint.stage, stateHash: checkpoint.stateHash });
       const followUpPlan = planFollowUp(task.result);
       if (followUpPlan) {
         if (this.state.tasks.length >= ATLAS_CONFIG.limits.maxTasks) throw new Error(`Task limit reached: ${ATLAS_CONFIG.limits.maxTasks}`);
@@ -78,6 +76,8 @@ export class TaskEngine {
       }
       task.status = "completed";
       task.updatedAt = new Date().toISOString();
+      const checkpoint = createMissionCheckpoint(this.state, task);
+      if (checkpoint) this.emit("mission.checkpoint_created", { missionId: checkpoint.missionId, taskId: checkpoint.taskId, checkpointId: checkpoint.id, stage: checkpoint.stage, stateHash: checkpoint.stateHash });
       this.emit("task.completed", { taskId: task.id, agentId, attempts: task.attempts });
       this.state.status = "idle";
     } catch (error) {
