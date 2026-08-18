@@ -9,7 +9,7 @@ const passingQualityGate: DeliverableQualityReport = {
   score: 94,
   blockers: [],
   warnings: [],
-  checks: [],
+  checks: [{ name: "brief requirement coverage", passed: true, blocking: true, detail: "All explicit requirements passed." }],
   revisionInstructions: [],
   evaluatedAt: new Date().toISOString(),
   revisionAttempt: 0,
@@ -37,7 +37,7 @@ async function run(): Promise<void> {
   assert.equal(artifact.mimeType, "text/markdown");
   assert.equal(artifact.filename, "acme-market-report.md");
   assert.match(String(artifact.content), /^# Acme Market Report/m);
-  assert.ok(Number(artifact.byteLength) > 0);
+  assert.equal(Number(artifact.byteLength), Buffer.byteLength(String(artifact.content), "utf8"));
   assert.equal((artifact.qualityGate as Record<string, unknown>).passed, true);
 
   const blocked = task(false);
@@ -60,6 +60,37 @@ async function run(): Promise<void> {
     artifact: { filename: "blocked.md", mimeType: "text/markdown", content: "substantial content", byteLength: 18, qualityGate: { ...passingQualityGate, passed: false } },
   };
   assert.equal(verifyTaskResult(failedQuality).ok, false);
+
+  const forgedQuality = task();
+  forgedQuality.result = {
+    agent: "operator",
+    status: "completed",
+    summary: "Artifact",
+    artifact: {
+      filename: "forged.md",
+      mimeType: "text/markdown",
+      content: "A substantial client-ready report body with verified findings, clear recommendations, and enough detail to be useful to a professional decision maker.",
+      byteLength: Buffer.byteLength("A substantial client-ready report body with verified findings, clear recommendations, and enough detail to be useful to a professional decision maker.", "utf8"),
+      qualityGate: { ...passingQualityGate, checks: [] },
+    },
+  };
+  assert.equal(verifyTaskResult(forgedQuality).ok, false);
+
+  const corruptArtifact = task();
+  corruptArtifact.result = {
+    agent: "operator",
+    status: "completed",
+    summary: "Artifact",
+    artifact: {
+      filename: "corrupt.md",
+      mimeType: "text/markdown",
+      content: "A substantial client-ready report body with verified findings, clear recommendations, and enough detail to be useful to a professional decision maker.",
+      byteLength: 1,
+      qualityGate: passingQualityGate,
+    },
+  };
+  assert.equal(verifyTaskResult(corruptArtifact).ok, false);
+
   console.log("ATLAS delivery artifact tests passed");
 }
 
