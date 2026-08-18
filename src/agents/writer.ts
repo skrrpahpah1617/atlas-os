@@ -53,7 +53,7 @@ export const writerAgent: AtlasAgent = {
     task.result = {
       agent: "writer", status: "completed", objective: task.title, deliverableType, tone, content,
       wordCount: content.split(/\s+/).filter(Boolean).length, researchEvidenceCount: research.evidenceCount,
-      analysisProvided: analysis !== "No separate analysis was supplied; use only the verified research.",
+      analysisProvided: Boolean(analysis !== "No separate analysis was supplied; use only the verified research."),
       revisionAttempt,
       revisedFromPrevious: Boolean(previousContent),
       successCriteriaMet: ["client deliverable produced"],
