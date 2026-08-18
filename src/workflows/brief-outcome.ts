@@ -121,7 +121,16 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
 
     const deliveryTask = atlas.createTask(`Package deliverable: ${brief.projectName}`, `Create a delivery-ready artifact for the verified ${brief.deliverableType}.`, "high", {
       missionId: mission.id, kind: "delivery", assignedAgent: "operator",
-      input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable, qualityGate: finalQuality }, maxAttempts: 1,
+      input: {
+        projectName: brief.projectName,
+        deliverableType: brief.deliverableType,
+        content: deliverable,
+        qualityGate: finalQuality,
+        brief,
+        research: completedResearch.result,
+        analysis: completedAnalysis.result?.analysis,
+      },
+      maxAttempts: 1,
     });
     const completedDelivery = await executeCreatedTask(atlas, deliveryTask);
     const artifact = completedDelivery.result?.artifact;
