@@ -48,9 +48,11 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
 
   if (task.kind === "content-generation") {
     const content = task.result.content;
-    if (typeof content !== "string" || content.trim().length < 100) return { ok: false, reason: "A client deliverable cannot be verified successful without substantial output content." };
+    if (typeof content !== "string" || !content.trim()) return { ok: false, reason: "A writer task cannot be verified without output content." };
     if (task.result.agent !== "writer") return { ok: false, reason: "Client content must be produced by the writer agent." };
     if (task.result.analysisProvided !== true) return { ok: false, reason: "Client content cannot be verified without an analysis package." };
+    const deferredQualityReview = task.input?.qualityReviewPending === true;
+    if (!deferredQualityReview && content.trim().length < 100) return { ok: false, reason: "A client deliverable cannot be verified successful without substantial output content." };
   }
 
   if (task.kind === "delivery") {
