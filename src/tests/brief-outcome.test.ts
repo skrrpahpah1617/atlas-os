@@ -41,7 +41,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
           results: [
             {
               title: "Research Source",
-              url: "https://example.com/source",
+              url: "https://93.184.216.34/source",
               content: "A public research source with professional services and a contact path for consultations.",
             },
           ],
