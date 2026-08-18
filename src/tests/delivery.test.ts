@@ -1,19 +1,40 @@
 import assert from "node:assert/strict";
 import { operatorAgent } from "../agents/operator";
 import { verifyTaskResult } from "../core/verifier";
+import { evaluateDeliverable, type DeliverableQualityReport } from "../core/quality-gate";
+import type { AtlasProjectBrief } from "../core/brief";
 import type { AtlasTask } from "../core/types";
-import type { DeliverableQualityReport } from "../core/quality-gate";
 
-const passingQualityGate: DeliverableQualityReport = {
-  passed: true,
-  score: 94,
-  blockers: [],
-  warnings: [],
-  checks: [{ name: "brief requirement coverage", passed: true, blocking: true, detail: "All explicit requirements passed." }],
-  revisionInstructions: [],
-  evaluatedAt: new Date().toISOString(),
-  revisionAttempt: 0,
+const brief: AtlasProjectBrief = {
+  projectName: "Acme Market Report",
+  objective: "Assess the market opportunity and recommend next actions.",
+  requirements: ["Provide a market opportunity assessment", "Include actionable next actions"],
+  constraints: ["Use verified research only"],
+  audience: "business decision makers",
+  tone: "direct and professional",
+  deliverableType: "market report",
+  successCriteria: ["Evidence-backed", "Actionable"],
+  referenceUrls: ["https://example.com/research"],
 };
+
+const research = {
+  evidence: [{
+    source: "https://example.com/research",
+    observation: "The target market shows a clear opportunity for focused action and segment-specific positioning.",
+    relevance: "Supports the market opportunity assessment.",
+  }],
+};
+
+const analysis = {
+  summary: "Verified evidence was synthesized into market findings.",
+  findings: ["[Evidence 1] Market opportunity is concentrated in the target segment and supports focused next actions."],
+  evidenceReferences: [1],
+  evidenceCount: 1,
+};
+
+const content = `# Acme Market Report\n\nThe market opportunity assessment focuses on the target market and identifies a clear opportunity for segment-specific positioning. The evidence supports focused action rather than broad expansion.\n\n## Recommendations\n\nThe actionable next actions are to prioritize the strongest segment, test the positioning with decision makers, and measure response before expanding. These recommendations are evidence-backed and actionable.\n\nThe assessment is written for business decision makers in a direct and professional style. The supplied research indicates that the target market shows a clear opportunity for focused action and segment-specific positioning. The analysis therefore supports a practical, evidence-backed recommendation: focus on the strongest segment, validate the positioning, and use measured results to guide the next phase. This approach keeps the work grounded in verified evidence while giving the client clear next actions and a useful market opportunity assessment.`;
+
+const passingQualityGate: DeliverableQualityReport = evaluateDeliverable({ brief, content, research, analysis });
 
 function task(includeQualityGate = true): AtlasTask {
   const now = new Date().toISOString();
@@ -22,7 +43,10 @@ function task(includeQualityGate = true): AtlasTask {
     input: {
       projectName: "Acme Market Report",
       deliverableType: "market report",
-      content: "A substantial client-ready report body with verified findings, clear recommendations, and enough detail to be useful to a professional decision maker.",
+      content,
+      brief,
+      research,
+      analysis,
       ...(includeQualityGate ? { qualityGate: passingQualityGate } : {}),
     },
     createdAt: now, updatedAt: now,
@@ -30,6 +54,8 @@ function task(includeQualityGate = true): AtlasTask {
 }
 
 async function run(): Promise<void> {
+  assert.equal(passingQualityGate.passed, true, "the deterministic fixture itself must pass the quality gate");
+
   const valid = task();
   await operatorAgent.run(valid);
   assert.equal(verifyTaskResult(valid).ok, true);
@@ -57,7 +83,7 @@ async function run(): Promise<void> {
     agent: "operator",
     status: "completed",
     summary: "Artifact",
-    artifact: { filename: "blocked.md", mimeType: "text/markdown", content: "substantial content", byteLength: 18, qualityGate: { ...passingQualityGate, passed: false } },
+    artifact: { filename: "blocked.md", mimeType: "text/markdown", content, byteLength: Buffer.byteLength(content, "utf8"), qualityGate: { ...passingQualityGate, passed: false } },
   };
   assert.equal(verifyTaskResult(failedQuality).ok, false);
 
@@ -69,12 +95,12 @@ async function run(): Promise<void> {
     artifact: {
       filename: "forged.md",
       mimeType: "text/markdown",
-      content: "A substantial client-ready report body with verified findings, clear recommendations, and enough detail to be useful to a professional decision maker.",
-      byteLength: Buffer.byteLength("A substantial client-ready report body with verified findings, clear recommendations, and enough detail to be useful to a professional decision maker.", "utf8"),
-      qualityGate: { ...passingQualityGate, checks: [] },
+      content: "A deliberately generic short report that does not contain the requirements, evidence, audience context, or success criteria needed for the client outcome.",
+      byteLength: Buffer.byteLength("A deliberately generic short report that does not contain the requirements, evidence, audience context, or success criteria needed for the client outcome.", "utf8"),
+      qualityGate: passingQualityGate,
     },
   };
-  assert.equal(verifyTaskResult(forgedQuality).ok, false);
+  assert.equal(verifyTaskResult(forgedQuality).ok, false, "verifier must independently reject a forged passing report");
 
   const corruptArtifact = task();
   corruptArtifact.result = {
@@ -84,7 +110,7 @@ async function run(): Promise<void> {
     artifact: {
       filename: "corrupt.md",
       mimeType: "text/markdown",
-      content: "A substantial client-ready report body with verified findings, clear recommendations, and enough detail to be useful to a professional decision maker.",
+      content,
       byteLength: 1,
       qualityGate: passingQualityGate,
     },
