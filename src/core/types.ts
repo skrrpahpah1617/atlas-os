@@ -34,6 +34,32 @@ export type AtlasAgentId =
   | "operator"
   | "writer";
 
+export type MissionCheckpointStage =
+  | "brief_verified"
+  | "research_verified"
+  | "analysis_verified"
+  | "draft_verified"
+  | "quality_verified"
+  | "adversarial_review_verified"
+  | "delivery_verified";
+
+export type FailureClass =
+  | "transient"
+  | "tool"
+  | "input"
+  | "security"
+  | "quality"
+  | "verification"
+  | "terminal";
+
+export type RecoveryAction =
+  | "retry"
+  | "fallback"
+  | "revise"
+  | "replan"
+  | "block"
+  | "fail";
+
 export interface AtlasMission {
   id: string;
   title: string;
@@ -44,6 +70,18 @@ export interface AtlasMission {
   status: MissionStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AtlasCheckpoint {
+  id: string;
+  missionId: string;
+  taskId: string;
+  stage: MissionCheckpointStage;
+  createdAt: string;
+  stateRevision: number;
+  stateHash: string;
+  artifactRefs: string[];
+  evidenceRefs: number[];
 }
 
 export interface AtlasTask {
@@ -63,6 +101,9 @@ export interface AtlasTask {
   leaseOwner?: string;
   leaseToken?: string;
   leaseExpiresAt?: string;
+  failureClass?: FailureClass;
+  recoveryAction?: RecoveryAction;
+  lastError?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -79,6 +120,7 @@ export interface AtlasState {
   schemaVersion?: number;
   revision?: number;
   missions?: AtlasMission[];
+  checkpoints?: AtlasCheckpoint[];
   tasks: AtlasTask[];
   events: AtlasEvent[];
 }
