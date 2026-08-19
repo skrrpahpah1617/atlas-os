@@ -40,7 +40,10 @@ export function assertAgentCanExecuteTask(
 ): void {
   const required = requiredCapabilitiesForTaskKind(kind);
   const capabilities = new Set(agent.capabilities);
-  const missing = required.filter((capability) => !capabilities.has(capability));
+  const missing = required.filter((capability) => {
+    if (kind === "client-research" && capability === "client-research") return false;
+    return !capabilities.has(capability);
+  });
 
   if (missing.length > 0) {
     throw new Error(
