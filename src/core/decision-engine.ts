@@ -1,6 +1,8 @@
-import type { AtlasAgentId, AtlasTask, AtlasTaskKind, AtlasWorkflowStage, TaskPriority } from "./types";
+import type { AtlasAgentId, AtlasState, AtlasTask, AtlasTaskKind, AtlasWorkflowStage, TaskPriority } from "./types";
 
 export type NextAction = "research" | "outreach" | "monitor" | "reject";
+
+export const MAX_FOLLOW_UP_DEPTH = 3;
 
 interface QualificationPayload {
   prospectId?: string;
@@ -20,7 +22,14 @@ export interface FollowUpPlan {
   workflowStage: AtlasWorkflowStage;
 }
 
-export function planFollowUp(result?: Record<string, unknown>): FollowUpPlan | null {
+function getFollowUpDepth(task?: AtlasTask): number {
+  const value = task?.input?.followUpDepth;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
+}
+
+export function planFollowUp(result?: Record<string, unknown>, sourceTask?: AtlasTask): FollowUpPlan | null {
+  if (sourceTask && getFollowUpDepth(sourceTask) >= MAX_FOLLOW_UP_DEPTH) return null;
+
   const qualification = result?.qualification as QualificationPayload | undefined;
   const prospectId = qualification?.prospectId;
   if (!prospectId) return null;
@@ -64,8 +73,17 @@ export function planFollowUp(result?: Record<string, unknown>): FollowUpPlan | n
   };
 }
 
+export function hasExistingFollowUp(state: AtlasState, sourceTask: AtlasTask): boolean {
+  return state.tasks.some((candidate) => {
+    if (candidate.status === "failed") return false;
+    if (candidate.parentTaskId === sourceTask.id) return true;
+    return candidate.input?.sourceTaskId === sourceTask.id;
+  });
+}
+
 export function createFollowUpTask(sourceTask: AtlasTask, plan: FollowUpPlan): AtlasTask {
   const now = new Date().toISOString();
+  const followUpDepth = getFollowUpDepth(sourceTask) + 1;
 
   return {
     id: crypto.randomUUID(),
@@ -82,6 +100,7 @@ export function createFollowUpTask(sourceTask: AtlasTask, plan: FollowUpPlan): A
       prospectId: (sourceTask.result?.qualification as QualificationPayload | undefined)?.prospectId,
       sourceTaskId: sourceTask.id,
       action: plan.action,
+      followUpDepth,
     },
     createdAt: now,
     updatedAt: now,
