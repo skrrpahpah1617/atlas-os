@@ -1,19 +1,12 @@
-import type { AtlasAgentId, AtlasTask, AtlasTaskKind, TaskPriority } from "./types";
+import type { AtlasAgentId, AtlasTask, AtlasTaskKind, AtlasWorkflowStage, TaskPriority } from "./types";
 
-export type NextAction =
-  | "research"
-  | "outreach"
-  | "monitor"
-  | "reject";
+export type NextAction = "research" | "outreach" | "monitor" | "reject";
 
 interface QualificationPayload {
   prospectId?: string;
   score?: number;
   qualified?: boolean;
-  criteria?: {
-    hasPotentialNeed?: boolean;
-    hasEvidence?: boolean;
-  };
+  criteria?: { hasPotentialNeed?: boolean; hasEvidence?: boolean };
   recommendedAction?: string;
 }
 
@@ -24,15 +17,13 @@ export interface FollowUpPlan {
   kind: AtlasTaskKind;
   assignedAgent: AtlasAgentId;
   priority: TaskPriority;
+  workflowStage: AtlasWorkflowStage;
 }
 
 export function planFollowUp(result?: Record<string, unknown>): FollowUpPlan | null {
   const qualification = result?.qualification as QualificationPayload | undefined;
   const prospectId = qualification?.prospectId;
-
-  if (!prospectId) {
-    return null;
-  }
+  if (!prospectId) return null;
 
   const score = qualification.score ?? 0;
   const hasNeed = Boolean(qualification.criteria?.hasPotentialNeed);
@@ -46,6 +37,7 @@ export function planFollowUp(result?: Record<string, unknown>): FollowUpPlan | n
       kind: "delivery",
       assignedAgent: "operator",
       priority: "high",
+      workflowStage: "delivery",
     };
   }
 
@@ -57,6 +49,7 @@ export function planFollowUp(result?: Record<string, unknown>): FollowUpPlan | n
       kind: "client-research",
       assignedAgent: "researcher",
       priority: "medium",
+      workflowStage: "research",
     };
   }
 
@@ -67,18 +60,18 @@ export function planFollowUp(result?: Record<string, unknown>): FollowUpPlan | n
     kind: "qualification",
     assignedAgent: "analyst",
     priority: "low",
+    workflowStage: "intake",
   };
 }
 
-export function createFollowUpTask(
-  sourceTask: AtlasTask,
-  plan: FollowUpPlan,
-): AtlasTask {
+export function createFollowUpTask(sourceTask: AtlasTask, plan: FollowUpPlan): AtlasTask {
   const now = new Date().toISOString();
 
   return {
     id: crypto.randomUUID(),
     missionId: sourceTask.missionId,
+    parentTaskId: sourceTask.id,
+    workflowStage: plan.workflowStage,
     title: plan.title,
     description: plan.description,
     priority: plan.priority,
