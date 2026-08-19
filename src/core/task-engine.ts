@@ -13,6 +13,31 @@ import { ATLAS_CONFIG } from "./config";
 export interface TaskEngineOptions { taskTimeoutMs?: number; }
 const CANCELLATION_GRACE_MS = 1_000;
 
+const TASK_CAPABILITIES: Partial<Record<NonNullable<AtlasTask["kind"]>, string[]>> = {
+  research: ["research"],
+  analysis: ["analysis"],
+  prospecting: ["prospecting"],
+  "client-research": ["client-research", "research"],
+  qualification: ["qualification"],
+  "content-generation": ["content-generation"],
+  delivery: ["delivery"],
+};
+
+function assertAgentCanExecuteTask(agentId: string, taskKind: AtlasTask["kind"]): void {
+  const required = taskKind ? TASK_CAPABILITIES[taskKind] ?? [] : [];
+  if (required.length === 0) return;
+
+  const agent = agentRegistry.get(agentId);
+  if (!agent) throw new Error(`No agent registered for route: ${agentId}`);
+
+  const capabilities = new Set(agent.capabilities.map((capability) => capability.trim().toLowerCase()));
+  if (required.some((capability) => capabilities.has(capability.toLowerCase()))) return;
+
+  throw new Error(
+    `Agent capability policy blocked task kind ${taskKind}: ${agentId} lacks required capability (${required.join(" or ")}).`,
+  );
+}
+
 export class TaskEngine {
   private readonly taskTimeoutMs: number;
   constructor(private state: AtlasState, options: TaskEngineOptions = {}) {
@@ -81,6 +106,7 @@ export class TaskEngine {
       this.emit("task.routed", { taskId: task.id, agentId });
       const agent = agentRegistry.get(agentId);
       if (!agent) throw new Error(`No agent registered for route: ${agentId}`);
+      assertAgentCanExecuteTask(agentId, task.kind);
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
       const executionStartedAt = Date.now();
@@ -111,7 +137,7 @@ export class TaskEngine {
       task.status = "completed";
       task.updatedAt = new Date().toISOString();
       const checkpoint = createMissionCheckpoint(this.state, task);
-      if (checkpoint) this.emit("mission.checkpoint_created", { missionId: checkpoint.missionId, taskId: checkpoint.taskId, checkpointId: checkpoint.id, stage: checkpoint.stage, stateHash: checkpoint.stateHash });
+      if (checkpoint) this.emit("mission.checkpoint_created", { missionId: checkpoint.missionId, taskId: checkpoint.id, checkpointId: checkpoint.id, stage: checkpoint.stage, stateHash: checkpoint.stateHash });
       this.emit("task.completed", { taskId: task.id, agentId, attempts: task.attempts, resourceUsage: task.resourceUsage });
       this.state.status = "idle";
     } catch (error) {
