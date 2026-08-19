@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { authorizeTaskStart, budgetExceeded, getBudgetUsage, ZERO_COST_MISSION_BUDGET } from "../core/economic-governor";
+import { authorizeTaskStart, budgetExceeded, getBudgetUsage, recordTaskResourceUsage, ZERO_COST_MISSION_BUDGET } from "../core/economic-governor";
 import { classifyFailure } from "../core/failure-classifier";
 import type { AtlasState, AtlasTask } from "../core/types";
 
@@ -64,6 +64,12 @@ async function run(): Promise<void> {
   const retrying = { ...freeTask, attempts: 4, resourceUsage: { modelCalls: 0, toolCalls: 0, externalRequests: 0, retries: 0, runtimeMs: 0, estimatedCostUsd: 0 } };
   state.tasks.push(retrying);
   assert.equal(getBudgetUsage(state, mission.id).retries, 3, "attempt history must count against the retry allowance");
+
+  const measuredRuntimeTask = task({ result: { resourceUsage: { modelCalls: 0, toolCalls: 0, externalRequests: 0, retries: 0, runtimeMs: 25, estimatedCostUsd: 0 } } });
+  const measuredUsage = recordTaskResourceUsage(measuredRuntimeTask, 80);
+  assert.equal(measuredUsage.runtimeMs, 80, "measured runtime must be recorded even when the agent under-reports it");
+  const overReportedRuntimeTask = task({ result: { resourceUsage: { modelCalls: 0, toolCalls: 0, externalRequests: 0, retries: 0, runtimeMs: 120, estimatedCostUsd: 0 } } });
+  assert.equal(recordTaskResourceUsage(overReportedRuntimeTask, 80).runtimeMs, 120, "agent-reported runtime must not be reduced by a lower measured value");
 
   assert.equal(classifyFailure(new Error("Economic governor blocked task: model calls budget exceeded (1 > 0)."), freeTask).class, "budget");
   assert.equal(classifyFailure(new Error("Economic governor blocked task: estimated cost budget exceeded (0.01 > 0)."), freeTask).retryable, false);

@@ -82,9 +82,11 @@ export class TaskEngine {
       if (!agent) throw new Error(`No agent registered for route: ${agentId}`);
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
+      const executionStartedAt = Date.now();
       await this.withTimeout(agent.run(task, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
+      const executionRuntimeMs = Math.max(0, Date.now() - executionStartedAt);
 
-      recordTaskResourceUsage(task);
+      recordTaskResourceUsage(task, executionRuntimeMs);
       const mission = this.state.missions?.find((item) => item.id === task.missionId);
       const actualUsage = getBudgetUsage(this.state, task.missionId);
       const exceeded = budgetExceeded(actualUsage, getMissionBudget(mission));
