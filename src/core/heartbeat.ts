@@ -18,7 +18,7 @@ export interface HeartbeatReport {
 
 export interface HeartbeatCore {
   getState(): AtlasState;
-  runPendingTasks(limit?: number, missionId?: string): Promise<AtlasTask[]>;
+  runPendingTasks(limit?: number, missionId?: string, workerId?: string, leaseMs?: number): Promise<AtlasTask[]>;
   emit(type: string, payload?: Record<string, unknown>): unknown;
 }
 
@@ -29,12 +29,19 @@ const priorityRank: Record<TaskPriority, number> = {
   low: 1,
 };
 
+function dependenciesReady(state: AtlasState, task: AtlasTask): boolean {
+  const dependencies = task.dependsOnTaskIds ?? [];
+  if (dependencies.length === 0) return true;
+  return dependencies.every((dependencyId) => state.tasks.some((candidate) => candidate.id === dependencyId && candidate.status === "completed"));
+}
+
 function selectableTasks(state: AtlasState, missionId?: string): AtlasTask[] {
   const now = Date.now();
   return state.tasks
     .filter((task) => {
       if (task.status !== "pending") return false;
       if (missionId && task.missionId !== missionId) return false;
+      if (!dependenciesReady(state, task)) return false;
       if (!task.nextAttemptAt) return true;
       return Date.parse(task.nextAttemptAt) <= now;
     })
@@ -71,7 +78,7 @@ export async function runHeartbeat(core: HeartbeatCore, options: HeartbeatOption
     return report;
   }
 
-  const completed = await core.runPendingTasks(selectedTaskIds.length, options.missionId);
+  const completed = await core.runPendingTasks(selectedTaskIds.length, options.missionId, options.workerId, options.leaseMs);
   const after = core.getState();
   const selectedSet = new Set(selectedTaskIds);
   const failedTaskIds = after.tasks
