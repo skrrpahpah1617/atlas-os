@@ -13,6 +13,7 @@ const SECURITY_PATTERNS = [
   /loopback/i,
   /blocked.*protocol/i,
   /security policy/i,
+  /capability policy/i,
   /permission denied/i,
 ];
 
