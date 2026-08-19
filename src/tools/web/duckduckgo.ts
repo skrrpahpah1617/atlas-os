@@ -2,6 +2,7 @@ import type {
   WebSearchProvider,
   WebSearchResponse,
 } from "./types";
+import { recordObservedResourceUsage } from "../../core/resource-context";
 
 function decodeHtml(value: string): string {
   return value
@@ -62,6 +63,7 @@ export class DuckDuckGoProvider implements WebSearchProvider {
     query: string,
     options: { limit?: number; language?: string } = {},
   ): Promise<WebSearchResponse> {
+    recordObservedResourceUsage({ toolCalls: 1 });
     const limit = options.limit ?? 10;
     const params = new URLSearchParams({ q: query });
     if (options.language) params.set("kl", options.language);
@@ -83,6 +85,7 @@ export class DuckDuckGoProvider implements WebSearchProvider {
 
     for (const endpoint of endpoints) {
       try {
+        recordObservedResourceUsage({ externalRequests: 1 });
         const response = await fetch(endpoint, {
           headers,
           signal: AbortSignal.timeout(10_000),
