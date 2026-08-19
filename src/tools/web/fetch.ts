@@ -1,5 +1,6 @@
 import dns from "node:dns/promises";
 import net from "node:net";
+import { recordObservedResourceUsage } from "../../core/resource-context";
 
 export interface WebPage {
   url: string;
@@ -100,9 +101,11 @@ export async function fetchWebPage(
   fetchImpl: typeof fetch = fetch,
 ): Promise<WebPage> {
   let currentUrl = url;
+  recordObservedResourceUsage({ toolCalls: 1 });
 
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
     const safeUrl = await assertSafeRemoteUrl(currentUrl);
+    recordObservedResourceUsage({ externalRequests: 1 });
     const response = await fetchImpl(safeUrl, {
       headers: { "User-Agent": "ATLAS-Research/0.1" },
       redirect: "manual",
