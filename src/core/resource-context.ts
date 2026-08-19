@@ -12,9 +12,8 @@ const ZERO_USAGE: ResourceUsage = {
 
 const storage = new AsyncLocalStorage<ResourceUsage>();
 
-export function runWithResourceContext<T>(task: AtlasTask, operation: () => Promise<T>): Promise<T> {
-  const initial = normalizeResourceUsage(task.resourceUsage);
-  return storage.run(initial, operation);
+export function runWithResourceContext<T>(_task: AtlasTask, operation: () => Promise<T>): Promise<T> {
+  return storage.run({ ...ZERO_USAGE }, operation);
 }
 
 export function recordObservedResourceUsage(delta: Partial<ResourceUsage>): void {
@@ -31,20 +30,4 @@ export function recordObservedResourceUsage(delta: Partial<ResourceUsage>): void
 export function getObservedResourceUsage(): ResourceUsage | undefined {
   const usage = storage.getStore();
   return usage ? { ...usage } : undefined;
-}
-
-export function normalizeResourceUsage(value: unknown): ResourceUsage {
-  const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
-  return {
-    modelCalls: nonNegativeFinite(record.modelCalls),
-    toolCalls: nonNegativeFinite(record.toolCalls),
-    externalRequests: nonNegativeFinite(record.externalRequests),
-    retries: nonNegativeFinite(record.retries),
-    runtimeMs: nonNegativeFinite(record.runtimeMs),
-    estimatedCostUsd: nonNegativeFinite(record.estimatedCostUsd),
-  };
-}
-
-function nonNegativeFinite(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 }
