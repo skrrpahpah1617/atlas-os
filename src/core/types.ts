@@ -26,6 +26,16 @@ export type AtlasTaskKind =
   | "content-generation"
   | "delivery";
 
+export type AtlasWorkflowStage =
+  | "intake"
+  | "research"
+  | "analysis"
+  | "production"
+  | "quality"
+  | "adversarial_review"
+  | "verification"
+  | "delivery";
+
 export type AtlasAgentId =
   | "orion"
   | "prospector"
@@ -107,6 +117,8 @@ export interface AtlasCheckpoint {
 export interface AtlasTask {
   id: string;
   missionId?: string;
+  parentTaskId?: string;
+  workflowStage?: AtlasWorkflowStage;
   title: string;
   description?: string;
   kind?: AtlasTaskKind;
