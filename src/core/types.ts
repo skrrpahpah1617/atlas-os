@@ -40,6 +40,7 @@ export type AtlasAgentId =
   | "orion"
   | "prospector"
   | "researcher"
+  | "client-researcher"
   | "analyst"
   | "operator"
   | "writer";
