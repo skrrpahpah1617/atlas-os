@@ -132,9 +132,17 @@ export function authorizeTaskStart(state: AtlasState, task: AtlasTask): BudgetDe
     : { allowed: true, usage, budget, estimate };
 }
 
-export function recordTaskResourceUsage(task: AtlasTask, measuredRuntimeMs = 0): ResourceUsage {
-  const usage = normalizeResourceUsage(task.result?.resourceUsage);
-  const runtimeMs = Math.max(usage.runtimeMs, nonNegativeFinite(measuredRuntimeMs));
-  task.resourceUsage = { ...usage, runtimeMs };
-  return task.resourceUsage;
+export function recordTaskResourceUsage(task: AtlasTask, measuredRuntimeMs = 0, observed?: Partial<ResourceUsage>): ResourceUsage {
+  const reported = normalizeResourceUsage(task.resourceUsage ?? task.result?.resourceUsage);
+  const measured = normalizeResourceUsage(observed);
+  const usage: ResourceUsage = {
+    modelCalls: Math.max(reported.modelCalls, measured.modelCalls),
+    toolCalls: Math.max(reported.toolCalls, measured.toolCalls),
+    externalRequests: Math.max(reported.externalRequests, measured.externalRequests),
+    retries: Math.max(reported.retries, measured.retries),
+    runtimeMs: Math.max(reported.runtimeMs, measured.runtimeMs, nonNegativeFinite(measuredRuntimeMs)),
+    estimatedCostUsd: Math.max(reported.estimatedCostUsd, measured.estimatedCostUsd),
+  };
+  task.resourceUsage = usage;
+  return usage;
 }

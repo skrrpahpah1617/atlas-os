@@ -2,6 +2,7 @@ import type {
   WebSearchProvider,
   WebSearchResponse,
 } from "./types";
+import { recordObservedResourceUsage } from "../../core/resource-context";
 
 export class SearXNGProvider implements WebSearchProvider {
   constructor(
@@ -16,6 +17,7 @@ export class SearXNGProvider implements WebSearchProvider {
       language?: string;
     } = {},
   ): Promise<WebSearchResponse> {
+    recordObservedResourceUsage({ toolCalls: 1 });
     const url = new URL("/search", this.baseUrl);
 
     url.searchParams.set("q", query);
@@ -25,6 +27,7 @@ export class SearXNGProvider implements WebSearchProvider {
       url.searchParams.set("language", options.language);
     }
 
+    recordObservedResourceUsage({ externalRequests: 1 });
     const response = await fetch(url, {
       headers: {
         Accept: "application/json",
