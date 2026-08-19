@@ -84,11 +84,11 @@ export class TaskEngine {
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
       const executionStartedAt = Date.now();
-      await runWithResourceContext(async () => {
+      const observed = await runWithResourceContext(async () => {
         await this.withTimeout(agent.run(task, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
+        return getObservedResourceUsage();
       });
       const executionRuntimeMs = Math.max(0, Date.now() - executionStartedAt);
-      const observed = getObservedResourceUsage();
 
       recordTaskResourceUsage(task, executionRuntimeMs, observed);
       const mission = this.state.missions?.find((item) => item.id === task.missionId);
