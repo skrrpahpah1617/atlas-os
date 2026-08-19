@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { runHeartbeat } from "../core/heartbeat";
-import type { AtlasState, AtlasTask } from "../core/types";
+import type { AtlasState, AtlasTask, TaskPriority } from "../core/types";
 
-function makeTask(id: string, status: AtlasTask["status"] = "pending"): AtlasTask {
+function makeTask(id: string, priority: TaskPriority = "high", status: AtlasTask["status"] = "pending"): AtlasTask {
   const now = new Date().toISOString();
-  return { id, title: id, priority: "high", status, createdAt: now, updatedAt: now };
+  return { id, title: id, priority, status, createdAt: now, updatedAt: now };
 }
 
 async function run(): Promise<void> {
@@ -20,20 +20,29 @@ async function run(): Promise<void> {
   assert.deepEqual(idle.selectedTaskIds, []);
   assert.deepEqual(events, ["heartbeat.started", "heartbeat.completed"]);
 
-  const task = makeTask("task-1");
-  const state: AtlasState = { status: "idle", schemaVersion: 2, revision: 0, missions: [], checkpoints: [], tasks: [task], events: [] };
+  const lowTask = makeTask("task-low", "low");
+  const criticalTask = makeTask("task-critical", "critical");
+  const state: AtlasState = {
+    status: "idle",
+    schemaVersion: 2,
+    revision: 0,
+    missions: [],
+    checkpoints: [],
+    tasks: [lowTask, criticalTask],
+    events: [],
+  };
   const activeCore = {
     getState: () => structuredClone(state),
     runPendingTasks: async () => {
-      task.status = "completed";
-      return [structuredClone(task)];
+      criticalTask.status = "completed";
+      return [structuredClone(criticalTask)];
     },
     emit: (type: string) => { events.push(type); },
   };
   const report = await runHeartbeat(activeCore, { maxTasks: 1, workerId: "heartbeat-test" });
   assert.equal(report.status, "executed");
-  assert.deepEqual(report.selectedTaskIds, ["task-1"]);
-  assert.deepEqual(report.completedTaskIds, ["task-1"]);
+  assert.deepEqual(report.selectedTaskIds, ["task-critical"]);
+  assert.deepEqual(report.completedTaskIds, ["task-critical"]);
   assert.deepEqual(report.failedTaskIds, []);
   assert.equal(events.at(-2), "heartbeat.started");
   assert.equal(events.at(-1), "heartbeat.completed");
