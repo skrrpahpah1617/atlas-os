@@ -82,7 +82,7 @@ export class TaskEngine {
       this.emit("task.routed", { taskId: task.id, agentId });
       const agent = agentRegistry.get(agentId);
       if (!agent) throw new Error(`No agent registered for route: ${agentId}`);
-      assertAgentCanExecuteTask(agent, task.kind);
+      assertAgentCanExecuteTask(agent, task.kind, task);
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
       const executionStartedAt = Date.now();
