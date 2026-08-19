@@ -53,7 +53,7 @@ function run(): void {
   assert.doesNotThrow(() => assertAgentCanExecuteTask(operatorAgent, "delivery"));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(writerAgent, "general"));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(researchAgent, "research", { workflowStage: "research", assignedAgent: "researcher", input: {} }));
-  assert.doesNotThrow(() => assertAgentCanExecuteTask(clientResearchAgent, "client-research", { workflowStage: "research", assignedAgent: "client-researcher", input: {} }));
+  assert.doesNotThrow(() => assertAgentCanExecuteTask(clientResearchAgent, "client-research", { workflowStage: "research", input: {} }));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(writerAgent, "content-generation", { workflowStage: "production", assignedAgent: "writer", input: {} }));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(operatorAgent, "delivery", {
     workflowStage: "delivery",
