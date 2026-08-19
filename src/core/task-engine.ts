@@ -137,7 +137,7 @@ export class TaskEngine {
       task.status = "completed";
       task.updatedAt = new Date().toISOString();
       const checkpoint = createMissionCheckpoint(this.state, task);
-      if (checkpoint) this.emit("mission.checkpoint_created", { missionId: checkpoint.missionId, taskId: checkpoint.id, checkpointId: checkpoint.id, stage: checkpoint.stage, stateHash: checkpoint.stateHash });
+      if (checkpoint) this.emit("mission.checkpoint_created", { missionId: checkpoint.missionId, taskId: checkpoint.taskId, checkpointId: checkpoint.id, stage: checkpoint.stage, stateHash: checkpoint.stateHash });
       this.emit("task.completed", { taskId: task.id, agentId, attempts: task.attempts, resourceUsage: task.resourceUsage });
       this.state.status = "idle";
     } catch (error) {
