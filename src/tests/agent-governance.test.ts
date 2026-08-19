@@ -10,6 +10,14 @@ const researchAgent: AtlasAgent = {
   async run(): Promise<void> {},
 };
 
+const clientResearchAgent: AtlasAgent = {
+  id: "client-researcher",
+  name: "Client Researcher",
+  description: "Client research test double",
+  capabilities: ["research", "client-research", "evidence-collection"],
+  async run(): Promise<void> {},
+};
+
 const writerAgent: AtlasAgent = {
   id: "writer",
   name: "Writer",
@@ -40,11 +48,12 @@ function run(): void {
   assert.deepEqual(requiredCapabilitiesForTaskKind("general"), []);
 
   assert.doesNotThrow(() => assertAgentCanExecuteTask(researchAgent, "research"));
-  assert.doesNotThrow(() => assertAgentCanExecuteTask(researchAgent, "client-research"));
+  assert.doesNotThrow(() => assertAgentCanExecuteTask(clientResearchAgent, "client-research"));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(writerAgent, "content-generation"));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(operatorAgent, "delivery"));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(writerAgent, "general"));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(researchAgent, "research", { workflowStage: "research", assignedAgent: "researcher", input: {} }));
+  assert.doesNotThrow(() => assertAgentCanExecuteTask(clientResearchAgent, "client-research", { workflowStage: "research", assignedAgent: "client-researcher", input: {} }));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(writerAgent, "content-generation", { workflowStage: "production", assignedAgent: "writer", input: {} }));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(operatorAgent, "delivery", {
     workflowStage: "delivery",
@@ -55,6 +64,10 @@ function run(): void {
   assert.throws(
     () => assertAgentCanExecuteTask(writerAgent, "research"),
     /capability policy blocked task kind research/,
+  );
+  assert.throws(
+    () => assertAgentCanExecuteTask(researchAgent, "client-research"),
+    /capability policy blocked task kind client-research.*client-research/,
   );
   assert.throws(
     () => assertAgentCanExecuteTask(researchAgent, "delivery"),
