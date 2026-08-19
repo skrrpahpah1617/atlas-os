@@ -65,6 +65,35 @@ async function run(): Promise<void> {
   assert.equal(interrupted.recoveryAction, "retry");
   assert.equal(interrupted.leaseToken, undefined, "stale lease credentials must be cleared during recovery");
 
+  const capabilityViolation: AtlasTask = {
+    ...baseTask(),
+    id: "capability-violation",
+    title: "Research task assigned to writer",
+    status: "pending",
+    assignedAgent: "writer",
+    result: undefined,
+    attempts: 0,
+    maxAttempts: 1,
+  };
+  const capabilityState: AtlasState = {
+    status: "idle",
+    schemaVersion: 2,
+    revision: 0,
+    missions: [],
+    checkpoints: [],
+    tasks: [capabilityViolation],
+    events: [],
+  };
+  const capabilityEngine = new TaskEngine(capabilityState);
+  await assert.rejects(
+    capabilityEngine.execute(capabilityViolation),
+    /Agent capability policy blocked task kind research/,
+  );
+  assert.equal(capabilityViolation.status, "failed", "capability violations must fail closed");
+  assert.equal(capabilityViolation.failureClass, "security", "capability violations are policy/security failures");
+  assert.equal(capabilityViolation.recoveryAction, "block");
+  assert.equal(capabilityViolation.attempts, 1);
+
   console.log("ATLAS reliability tests passed.");
 }
 
