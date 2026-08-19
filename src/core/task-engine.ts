@@ -2,7 +2,7 @@ import type { AtlasState, AtlasTask } from "./types";
 import { routeTask } from "./router";
 import { agentRegistry } from "../agents";
 import { logger } from "../lib/logger";
-import { createFollowUpTask, planFollowUp } from "./decision-engine";
+import { createFollowUpTask, hasExistingFollowUp, planFollowUp } from "./decision-engine";
 import { verifyTaskResult } from "./verifier";
 import { classifyFailure } from "./failure-classifier";
 import { createMissionCheckpoint } from "./checkpoints";
@@ -103,12 +103,16 @@ export class TaskEngine {
         this.emit("task.verification_failed", { taskId: task.id, agentId, reason: verification.reason });
         throw new Error(`Task result verification failed: ${verification.reason}`);
       }
-      const followUpPlan = planFollowUp(task.result);
+      const followUpPlan = planFollowUp(task.result, task);
       if (followUpPlan) {
         if (this.state.tasks.length >= ATLAS_CONFIG.limits.maxTasks) throw new Error(`Task limit reached: ${ATLAS_CONFIG.limits.maxTasks}`);
-        const followUpTask = createFollowUpTask(task, followUpPlan);
-        this.state.tasks.push(followUpTask);
-        this.emit("task.followup_created", { sourceTaskId: task.id, followUpTaskId: followUpTask.id, action: followUpPlan.action, agentId: followUpPlan.assignedAgent });
+        if (hasExistingFollowUp(this.state, task)) {
+          this.emit("task.followup_skipped", { sourceTaskId: task.id, reason: "existing follow-up prevents duplicate replay" });
+        } else {
+          const followUpTask = createFollowUpTask(task, followUpPlan);
+          this.state.tasks.push(followUpTask);
+          this.emit("task.followup_created", { sourceTaskId: task.id, followUpTaskId: followUpTask.id, action: followUpPlan.action, agentId: followUpPlan.assignedAgent });
+        }
       }
       task.status = "completed";
       task.updatedAt = new Date().toISOString();
