@@ -7,6 +7,7 @@ import { verifyTaskResult } from "./verifier";
 import { classifyFailure } from "./failure-classifier";
 import { createMissionCheckpoint } from "./checkpoints";
 import { authorizeTaskStart, budgetExceeded, getBudgetUsage, getMissionBudget, recordTaskResourceUsage } from "./economic-governor";
+import { getObservedResourceUsage, runWithResourceContext } from "./resource-context";
 import { ATLAS_CONFIG } from "./config";
 
 export interface TaskEngineOptions { taskTimeoutMs?: number; }
@@ -82,9 +83,12 @@ export class TaskEngine {
       if (!agent) throw new Error(`No agent registered for route: ${agentId}`);
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
-      await this.withTimeout(agent.run(task, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
+      await runWithResourceContext(task, async () => {
+        await this.withTimeout(agent.run(task, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
+        const observed = getObservedResourceUsage();
+        recordTaskResourceUsage(task, observed);
+      });
 
-      recordTaskResourceUsage(task);
       const mission = this.state.missions?.find((item) => item.id === task.missionId);
       const actualUsage = getBudgetUsage(this.state, task.missionId);
       const exceeded = budgetExceeded(actualUsage, getMissionBudget(mission));
