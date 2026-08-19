@@ -18,6 +18,14 @@ const writerAgent: AtlasAgent = {
   async run(): Promise<void> {},
 };
 
+const analystAgent: AtlasAgent = {
+  id: "analyst",
+  name: "Analyst",
+  description: "Analysis test double",
+  capabilities: ["analysis", "qualification", "evaluation"],
+  async run(): Promise<void> {},
+};
+
 const operatorAgent: AtlasAgent = {
   id: "operator",
   name: "Operator",
@@ -36,6 +44,13 @@ function run(): void {
   assert.doesNotThrow(() => assertAgentCanExecuteTask(writerAgent, "content-generation"));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(operatorAgent, "delivery"));
   assert.doesNotThrow(() => assertAgentCanExecuteTask(writerAgent, "general"));
+  assert.doesNotThrow(() => assertAgentCanExecuteTask(researchAgent, "research", { workflowStage: "research", assignedAgent: "researcher", input: {} }));
+  assert.doesNotThrow(() => assertAgentCanExecuteTask(writerAgent, "content-generation", { workflowStage: "production", assignedAgent: "writer", input: {} }));
+  assert.doesNotThrow(() => assertAgentCanExecuteTask(operatorAgent, "delivery", {
+    workflowStage: "delivery",
+    assignedAgent: "operator",
+    input: { qualityVerified: true, adversarialReviewVerified: true, finalVerificationPassed: true },
+  }));
 
   assert.throws(
     () => assertAgentCanExecuteTask(writerAgent, "research"),
@@ -44,6 +59,18 @@ function run(): void {
   assert.throws(
     () => assertAgentCanExecuteTask(researchAgent, "delivery"),
     /capability policy blocked task kind delivery/,
+  );
+  assert.throws(
+    () => assertAgentCanExecuteTask(writerAgent, "content-generation", { workflowStage: "research", assignedAgent: "writer", input: {} }),
+    /stage policy blocked/,
+  );
+  assert.throws(
+    () => assertAgentCanExecuteTask(analystAgent, "analysis", { workflowStage: "adversarial_review", assignedAgent: "analyst", input: { producedByAgentId: "analyst" } }),
+    /independence policy blocked/,
+  );
+  assert.throws(
+    () => assertAgentCanExecuteTask(operatorAgent, "delivery", { workflowStage: "delivery", assignedAgent: "operator", input: { qualityVerified: true } }),
+    /Delivery policy blocked task/,
   );
 
   console.log("ATLAS agent capability governance tests passed.");
