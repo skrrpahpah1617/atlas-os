@@ -16,6 +16,12 @@ export interface SchedulerOptions {
   missionId?: string;
 }
 
+function dependenciesReady(state: AtlasState, task: AtlasTask): boolean {
+  const dependencies = task.dependsOnTaskIds ?? [];
+  if (dependencies.length === 0) return true;
+  return dependencies.every((dependencyId) => state.tasks.some((candidate) => candidate.id === dependencyId && candidate.status === "completed"));
+}
+
 export class TaskScheduler {
   private readonly workerId: string;
 
@@ -35,6 +41,7 @@ export class TaskScheduler {
       .filter((task) => {
         if (task.status !== "pending") return false;
         if (this.options.missionId && task.missionId !== this.options.missionId) return false;
+        if (!dependenciesReady(state, task)) return false;
         if (!task.nextAttemptAt) return true;
         return Date.parse(task.nextAttemptAt) <= now;
       })
@@ -53,9 +60,7 @@ export class TaskScheduler {
         this.workerId,
         this.options.leaseMs ?? ATLAS_CONFIG.limits.defaultTaskLeaseMs,
       );
-
       if (!claimed) continue;
-
       try {
         const result = await this.core.executeTask(claimed, this.workerId);
         if (result.status === "completed") completed.push(result);
