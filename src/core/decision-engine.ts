@@ -56,7 +56,7 @@ export function planFollowUp(result?: Record<string, unknown>, sourceTask?: Atla
       title: `Research prospect ${prospectId}`,
       description: "Research the prospect further to establish a specific commercial need before outreach.",
       kind: "client-research",
-      assignedAgent: "researcher",
+      assignedAgent: "client-researcher",
       priority: "medium",
       workflowStage: "research",
     };
