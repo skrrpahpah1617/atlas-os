@@ -83,6 +83,11 @@ function highRiskClaimSupported(text: string, evidence: EvidenceItem[]): boolean
   const numbers: string[] = text.match(/\d+(?:\.\d+)?/g) ?? [];
   const hasCurrency = /(?:\$|₹|€|£)\s?\d/i.test(text);
   const numericClaim = /\b\d+(?:\.\d+)?\s*%/i.test(text) || hasCurrency;
+  if (numericClaim && CONFLICT_QUALIFIERS.test(text) && numbers.length > 1) {
+    const evidenceNumbers = evidence.flatMap((item) => numericValues(typeof item.observation === "string" ? item.observation : ""));
+    const distinctNumericSets = new Set(evidence.map((item) => numericValues(typeof item.observation === "string" ? item.observation : "").join(",")));
+    if (numbers.every((number) => evidenceNumbers.includes(number)) && distinctNumericSets.size >= 2) return true;
+  }
   return evidence.some((item) => {
     const observation = typeof item.observation === "string" ? item.observation : "";
     const source = typeof item.source === "string" ? sourceHost(item.source) : "";
