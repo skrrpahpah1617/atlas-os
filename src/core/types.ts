@@ -119,6 +119,7 @@ export interface AtlasTask {
   id: string;
   missionId?: string;
   parentTaskId?: string;
+  dependsOnTaskIds?: string[];
   workflowStage?: AtlasWorkflowStage;
   title: string;
   description?: string;

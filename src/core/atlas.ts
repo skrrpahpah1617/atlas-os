@@ -136,6 +136,7 @@ export class AtlasCore {
       assignedAgent?: AtlasAgentId;
       input?: Record<string, unknown>;
       maxAttempts?: number;
+      dependsOnTaskIds?: string[];
     } = {},
   ): AtlasTask {
     const normalizedTitle = title.trim();
@@ -149,10 +150,38 @@ export class AtlasCore {
       throw new Error(`Mission not found: ${options.missionId}`);
     }
 
+    const dependencies = [...new Set((options.dependsOnTaskIds ?? []).map((id) => id.trim()).filter(Boolean))];
+    const taskId = crypto.randomUUID();
+    for (const dependencyId of dependencies) {
+      const dependency = this.state.tasks.find((item) => item.id === dependencyId);
+      if (!dependency) throw new Error(`Task dependency not found: ${dependencyId}`);
+      if (options.missionId && dependency.missionId !== options.missionId) {
+        throw new Error(`Task dependency must belong to the same mission: ${dependencyId}`);
+      }
+    }
+
+    const dependencyGraph = new Map(this.state.tasks.map((task) => [task.id, task.dependsOnTaskIds ?? []]));
+    dependencyGraph.set(taskId, dependencies);
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+    const hasCycle = (id: string): boolean => {
+      if (visiting.has(id)) return true;
+      if (visited.has(id)) return false;
+      visiting.add(id);
+      for (const dependencyId of dependencyGraph.get(id) ?? []) {
+        if (hasCycle(dependencyId)) return true;
+      }
+      visiting.delete(id);
+      visited.add(id);
+      return false;
+    };
+    if (hasCycle(taskId)) throw new Error("Task dependency graph contains a cycle");
+
     const now = new Date().toISOString();
     const task: AtlasTask = {
-      id: crypto.randomUUID(),
+      id: taskId,
       missionId: options.missionId,
+      dependsOnTaskIds: dependencies.length > 0 ? dependencies : undefined,
       title: normalizedTitle,
       description,
       priority,
@@ -172,6 +201,7 @@ export class AtlasCore {
       taskId: task.id,
       missionId: task.missionId,
       title: task.title,
+      dependsOnTaskIds: task.dependsOnTaskIds ?? [],
     });
 
     this.persist();
@@ -315,11 +345,13 @@ export class AtlasCore {
     return structuredClone(task);
   }
 
-  async runPendingTasks(limit = 10, missionId?: string): Promise<AtlasTask[]> {
+  async runPendingTasks(limit = 10, missionId?: string, workerId?: string, leaseMs?: number): Promise<AtlasTask[]> {
     const { TaskScheduler } = await import("./scheduler");
     const scheduler = new TaskScheduler(this, {
       maxTasksPerCycle: limit,
       missionId,
+      workerId,
+      leaseMs,
     });
 
     return scheduler.runCycle();
