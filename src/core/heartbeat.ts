@@ -3,6 +3,7 @@ import { reconcileMissionStatuses } from "./mission-lifecycle";
 
 export interface HeartbeatOptions {
   maxTasks?: number;
+  maxConcurrency?: number;
   missionId?: string;
   workerId?: string;
   leaseMs?: number;
@@ -19,7 +20,7 @@ export interface HeartbeatReport {
 
 export interface HeartbeatCore {
   getState(): AtlasState;
-  runPendingTasks(limit?: number, missionId?: string, workerId?: string, leaseMs?: number): Promise<AtlasTask[]>;
+  runPendingTasks(limit?: number, missionId?: string, workerId?: string, leaseMs?: number, maxConcurrency?: number): Promise<AtlasTask[]>;
   updateMissionStatus(id: string, status: MissionStatus): AtlasMission | null;
   emit(type: string, payload?: Record<string, unknown>): unknown;
 }
@@ -66,6 +67,7 @@ export async function runHeartbeat(core: HeartbeatCore, options: HeartbeatOption
     selectedTaskIds,
     workerId: options.workerId,
     leaseMs: options.leaseMs,
+    maxConcurrency: options.maxConcurrency,
   });
 
   if (selectedTaskIds.length === 0) {
@@ -81,7 +83,7 @@ export async function runHeartbeat(core: HeartbeatCore, options: HeartbeatOption
     return report;
   }
 
-  const completed = await core.runPendingTasks(selectedTaskIds.length, options.missionId, options.workerId, options.leaseMs);
+  const completed = await core.runPendingTasks(selectedTaskIds.length, options.missionId, options.workerId, options.leaseMs, options.maxConcurrency);
   reconcileMissionStatuses(core);
   const after = core.getState();
   const selectedSet = new Set(selectedTaskIds);
