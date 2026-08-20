@@ -83,15 +83,15 @@ async function run(): Promise<void> {
     updateMissionStatus: (id: string, status: MissionStatus) => updateMission(lifecycleState, id, status),
   };
   reconcileMissionStatuses(lifecycleCore);
-  assert.equal(lifecycleState.missions[0].status, "running");
+  assert.equal(lifecycleState.missions?.[0]?.status, "running");
 
   missionTask.status = "failed";
   reconcileMissionStatuses(lifecycleCore);
-  assert.equal(lifecycleState.missions[0].status, "blocked");
+  assert.equal(lifecycleState.missions?.[0]?.status, "blocked");
 
   missionTask.status = "completed";
   reconcileMissionStatuses(lifecycleCore);
-  assert.equal(lifecycleState.missions[0].status, "completed");
+  assert.equal(lifecycleState.missions?.[0]?.status, "completed");
 
   console.log("ATLAS heartbeat and mission lifecycle tests passed.");
 }
