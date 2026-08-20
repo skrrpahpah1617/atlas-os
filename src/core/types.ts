@@ -1,76 +1,21 @@
 export type TaskPriority = "low" | "medium" | "high" | "critical";
 export type AtlasStatus = "idle" | "running" | "error";
 
-export type TaskStatus =
-  | "pending"
-  | "running"
-  | "completed"
-  | "failed";
+export type TaskStatus = "pending" | "running" | "completed" | "failed";
 
-export type MissionStatus =
-  | "planned"
-  | "running"
-  | "blocked"
-  | "completed"
-  | "failed"
-  | "cancelled";
+export type MissionStatus = "planned" | "running" | "blocked" | "completed" | "failed" | "cancelled";
 
-export type AtlasTaskKind =
-  | "general"
-  | "research"
-  | "analysis"
-  | "summarization"
-  | "prospecting"
-  | "client-research"
-  | "qualification"
-  | "content-generation"
-  | "delivery";
+export type AtlasTaskKind = "general" | "research" | "analysis" | "summarization" | "prospecting" | "client-research" | "qualification" | "content-generation" | "delivery";
 
-export type AtlasWorkflowStage =
-  | "intake"
-  | "research"
-  | "analysis"
-  | "production"
-  | "quality"
-  | "adversarial_review"
-  | "verification"
-  | "delivery";
+export type AtlasWorkflowStage = "intake" | "research" | "analysis" | "production" | "quality" | "adversarial_review" | "verification" | "delivery";
 
-export type AtlasAgentId =
-  | "orion"
-  | "prospector"
-  | "researcher"
-  | "client-researcher"
-  | "analyst"
-  | "operator"
-  | "writer";
+export type AtlasAgentId = "orion" | "prospector" | "researcher" | "client-researcher" | "analyst" | "operator" | "writer";
 
-export type MissionCheckpointStage =
-  | "brief_verified"
-  | "research_verified"
-  | "analysis_verified"
-  | "draft_verified"
-  | "quality_verified"
-  | "adversarial_review_verified"
-  | "delivery_verified";
+export type MissionCheckpointStage = "brief_verified" | "research_verified" | "analysis_verified" | "draft_verified" | "quality_verified" | "adversarial_review_verified" | "delivery_verified";
 
-export type FailureClass =
-  | "transient"
-  | "tool"
-  | "input"
-  | "security"
-  | "quality"
-  | "verification"
-  | "budget"
-  | "terminal";
+export type FailureClass = "transient" | "tool" | "input" | "security" | "quality" | "verification" | "budget" | "terminal";
 
-export type RecoveryAction =
-  | "retry"
-  | "fallback"
-  | "revise"
-  | "replan"
-  | "block"
-  | "fail";
+export type RecoveryAction = "retry" | "fallback" | "revise" | "replan" | "block" | "fail";
 
 export interface ResourceUsage {
   modelCalls: number;
@@ -158,4 +103,33 @@ export interface AtlasState {
   checkpoints?: AtlasCheckpoint[];
   tasks: AtlasTask[];
   events: AtlasEvent[];
+}
+
+export interface AtlasKnowledgeRecord {
+  id: string;
+  scope: "client" | "project" | "global";
+  scopeId: string;
+  claim: string;
+  evidenceRefs: number[];
+  sourceRefs: string[];
+  authoritative: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AtlasWorkingContext {
+  missionId: string;
+  objective: string;
+  constraints: string[];
+  successCriteria: string[];
+  goalLineage: string[];
+  authoritativeEvidenceRefs: number[];
+  decisions: string[];
+  unresolvedQuestions: string[];
+  recentResults: string[];
+}
+
+export interface AtlasContextSnapshot extends AtlasWorkingContext {
+  compacted: boolean;
+  retainedKnowledgeIds: string[];
 }
