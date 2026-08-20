@@ -14,8 +14,6 @@ interface KnowledgeState {
   records: AtlasKnowledgeRecord[];
 }
 
-const defaultState: KnowledgeState = { schemaVersion: SCHEMA_VERSION, records: [] };
-
 function ensureDirectory(): void {
   if (!fs.existsSync(dataDirectory)) fs.mkdirSync(dataDirectory, { recursive: true });
 }
