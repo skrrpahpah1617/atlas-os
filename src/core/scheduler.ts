@@ -54,20 +54,20 @@ export class TaskScheduler {
       })
       .slice(0, limit);
 
-    const claimed: AtlasTask[] = [];
-    for (const candidate of pending) {
-      const lease = this.core.claimTask(
-        candidate.id,
-        this.workerId,
-        this.options.leaseMs ?? ATLAS_CONFIG.limits.defaultTaskLeaseMs,
-      );
-      if (lease) claimed.push(lease);
-    }
-
     const completed: AtlasTask[] = [];
-    for (let index = 0; index < claimed.length; index += concurrency) {
-      const batch = claimed.slice(index, index + concurrency);
-      const results = await Promise.allSettled(batch.map((task) => this.core.executeTask(task, this.workerId)));
+    for (let index = 0; index < pending.length; index += concurrency) {
+      const batchCandidates = pending.slice(index, index + concurrency);
+      const claimed: AtlasTask[] = [];
+      for (const candidate of batchCandidates) {
+        const lease = this.core.claimTask(
+          candidate.id,
+          this.workerId,
+          this.options.leaseMs ?? ATLAS_CONFIG.limits.defaultTaskLeaseMs,
+        );
+        if (lease) claimed.push(lease);
+      }
+
+      const results = await Promise.allSettled(claimed.map((task) => this.core.executeTask(task, this.workerId)));
       for (const result of results) {
         if (result.status === "fulfilled" && result.value.status === "completed") completed.push(result.value);
       }
