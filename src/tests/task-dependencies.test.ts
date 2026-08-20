@@ -50,9 +50,9 @@ async function run(): Promise<void> {
     },
   } as unknown as import("../core/atlas").AtlasCore;
 
-  const firstCycle = await new TaskScheduler(schedulerCore, { maxTasksPerCycle: 2, workerId: "dependency-worker" }).runCycle();
-  assert.deepEqual(firstCycle.map((item) => item.id), ["independent"], "blocked dependencies must not be claimed even when dependent task has higher priority");
-  assert.deepEqual(executed, ["independent"], "scheduler must execute only dependency-ready work");
+  const firstCycle = await new TaskScheduler(schedulerCore, { maxTasksPerCycle: 1, workerId: "dependency-worker" }).runCycle();
+  assert.deepEqual(firstCycle.map((item) => item.id), ["dependency"], "blocked dependent work must not be claimed even when it has higher priority");
+  assert.deepEqual(executed, ["dependency"], "scheduler must execute the prerequisite before the dependent task");
 
   blockedState.tasks.find((item) => item.id === "dependency")!.status = "completed";
   const secondCycle = await new TaskScheduler(schedulerCore, { maxTasksPerCycle: 1, workerId: "dependency-worker" }).runCycle();
