@@ -25,7 +25,7 @@ export const operatorAgent: AtlasAgent = {
     if (!qualityGate?.passed) throw new Error("Delivery is blocked because the customer quality gate did not pass");
     if (qualityGate.adversarialReview?.passed !== true) throw new Error("Delivery is blocked because the independent adversarial customer review did not pass");
 
-    const artifact = createDeliveryArtifact(projectName, deliverableType, content);
+    const artifact = createDeliveryArtifact(projectName, deliverableType, content, `task:${task.id}`);
 
     task.result = {
       agent: "operator",
@@ -34,7 +34,7 @@ export const operatorAgent: AtlasAgent = {
       artifact,
       qualityGate,
       successCriteriaMet: ["delivery artifact produced", "customer quality verified"],
-      summary: `Created a delivery-ready ${artifact.mimeType} artifact only after deterministic quality and adversarial customer review passed.`,
+      summary: `Created a delivery-ready ${artifact.mimeType} artifact only after deterministic quality and adversarial customer review passed. Replay identity: ${artifact.idempotencyKey}/${artifact.contentHash}.`,
       completedAt: artifact.createdAt,
     };
   },

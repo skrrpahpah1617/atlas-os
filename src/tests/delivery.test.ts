@@ -42,6 +42,14 @@ async function run(): Promise<void> {
   assert.equal(artifact.filename, "acme-market-report.md");
   assert.match(String(artifact.content), /^# Acme Market Report/m);
   assert.ok(Number(artifact.byteLength) > 0);
+  assert.equal(artifact.idempotencyKey, `task:${valid.id}`);
+  assert.match(String(artifact.contentHash), /^[a-f0-9]{64}$/);
+
+  const firstHash = String(artifact.contentHash);
+  await operatorAgent.run(valid);
+  const replayArtifact = valid.result?.artifact as Record<string, unknown>;
+  assert.equal(replayArtifact.idempotencyKey, artifact.idempotencyKey, "replay must retain the same delivery identity");
+  assert.equal(replayArtifact.contentHash, firstHash, "replay must retain the same deterministic content identity");
 
   const bypass = task();
   if (bypass.input) delete bypass.input.qualityGate;
