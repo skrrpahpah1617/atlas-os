@@ -57,6 +57,40 @@ async function run(): Promise<void> {
   assert.equal(unsupportedClaim.passed, false, "unsupported material claims must be blocked");
   assert.ok(unsupportedClaim.blockers.some((item) => item.category === "unsupported-claim"));
 
+  const conflictingEvidence = [
+    { source: "https://source-a.example/market", observation: "The market share is 10% in 2025.", relevance: "market share" },
+    { source: "https://source-b.example/market", observation: "The market share is 2% in 2025.", relevance: "market share" },
+  ];
+  const conflicting = reviewAsCustomer({
+    brief,
+    evidence: conflictingEvidence,
+    analysis: { ...analysis, evidenceCount: 2, evidenceReferences: [1, 2] },
+    content: "# Market report\n\nThe market share is 10% in 2025. This evidence-backed report identifies market signals and provides actionable recommendations for the business decision maker. Source: source-a.example/market.",
+  });
+  assert.equal(conflicting.passed, false, "unreconciled conflicting evidence must block delivery");
+  assert.ok(conflicting.blockers.some((item) => item.category === "conflicting-evidence"));
+
+  const reconciled = reviewAsCustomer({
+    brief,
+    evidence: conflictingEvidence,
+    analysis: { ...analysis, evidenceCount: 2, evidenceReferences: [1, 2] },
+    content: "# Market report\n\nSources report conflicting market share estimates of 10% and 2% for 2025, so the available evidence does not establish a single reliable market-share figure. This evidence-backed report identifies market signals and provides actionable recommendations for the business decision maker. Source: source-a.example/market and source-b.example/market.",
+  });
+  assert.equal(reconciled.passed, true, "explicitly reconciled conflicting evidence should not be unnecessarily blocked");
+  assert.ok(!reconciled.blockers.some((item) => item.category === "conflicting-evidence"));
+
+  const agreeingEvidence = [
+    { source: "https://source-a.example/market", observation: "The market share is 10% in 2025.", relevance: "market share" },
+    { source: "https://source-b.example/market", observation: "The market share is 10% in 2025.", relevance: "market share" },
+  ];
+  const agreeing = reviewAsCustomer({
+    brief,
+    evidence: agreeingEvidence,
+    analysis: { ...analysis, evidenceCount: 2, evidenceReferences: [1, 2] },
+    content: "# Market report\n\nThe market share is 10% in 2025. This evidence-backed report identifies market signals and provides actionable recommendations for the business decision maker. Sources: source-a.example/market and source-b.example/market.",
+  });
+  assert.equal(agreeing.passed, true, "consistent evidence should continue to pass");
+
   const generic = reviewAsCustomer({
     brief,
     evidence,

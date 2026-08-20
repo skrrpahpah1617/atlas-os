@@ -48,6 +48,7 @@ const HIGH_RISK_CLAIM_PATTERNS = [
   /\b(?:guarantee|guaranteed|proves?|proven|best|largest|leading|always|never)\b/i,
 ];
 const ACTION_WORDS = /\b(?:recommend|recommendation|should|next step|prioritize|implement|consider|evaluate|test|decide|avoid|use|target|measure)\b/i;
+const CONFLICT_QUALIFIERS = /\b(?:conflict|conflicting|disagree|disagreement|different sources|sources differ|range|ranged|between|varies|variation|reported (?:at|as)|respectively)\b/i;
 
 function tokens(value: string): string[] {
   return value.toLowerCase()
@@ -82,6 +83,11 @@ function highRiskClaimSupported(text: string, evidence: EvidenceItem[]): boolean
   const numbers: string[] = text.match(/\d+(?:\.\d+)?/g) ?? [];
   const hasCurrency = /(?:\$|₹|€|£)\s?\d/i.test(text);
   const numericClaim = /\b\d+(?:\.\d+)?\s*%/i.test(text) || hasCurrency;
+  if (numericClaim && CONFLICT_QUALIFIERS.test(text) && numbers.length > 1) {
+    const evidenceNumbers = evidence.flatMap((item) => numericValues(typeof item.observation === "string" ? item.observation : ""));
+    const distinctNumericSets = new Set(evidence.map((item) => numericValues(typeof item.observation === "string" ? item.observation : "").join(",")));
+    if (numbers.every((number) => evidenceNumbers.includes(number)) && distinctNumericSets.size >= 2) return true;
+  }
   return evidence.some((item) => {
     const observation = typeof item.observation === "string" ? item.observation : "";
     const source = typeof item.source === "string" ? sourceHost(item.source) : "";
@@ -94,6 +100,33 @@ function highRiskClaimSupported(text: string, evidence: EvidenceItem[]): boolean
     if (source && text.toLowerCase().includes(source)) return true;
     return coverage(observation, text) >= 0.55;
   });
+}
+
+function numericValues(text: string): string[] {
+  return [...new Set(text.match(/\d+(?:\.\d+)?/g) ?? [])];
+}
+
+function conflictingEvidenceForClaim(text: string, evidence: EvidenceItem[]): boolean {
+  const claimNumbers = numericValues(text);
+  if (claimNumbers.length === 0 || CONFLICT_QUALIFIERS.test(text)) return false;
+
+  const relevant = evidence.filter((item) => {
+    const observation = typeof item.observation === "string" ? item.observation : "";
+    if (!observation.trim()) return false;
+    const observationNumbers = numericValues(observation);
+    if (observationNumbers.length === 0) return false;
+    return coverage(observation, text) >= 0.35 || observationNumbers.some((value) => claimNumbers.includes(value));
+  });
+
+  if (relevant.length < 2) return false;
+  const distinctNumericSets = new Set(relevant.map((item) => numericValues(item.observation ?? "").join(",")));
+  if (distinctNumericSets.size < 2) return false;
+
+  const claimIsSupportedByOne = relevant.some((item) => {
+    const observationNumbers = numericValues(item.observation ?? "");
+    return claimNumbers.every((number) => observationNumbers.includes(number));
+  });
+  return claimIsSupportedByOne;
 }
 
 function sentences(content: string): string[] {
@@ -136,6 +169,11 @@ export function reviewAsCustomer(input: CustomerReviewInput): CustomerReviewRepo
   const unsupportedRisky = riskySentences.filter((sentence) => !highRiskClaimSupported(sentence, input.evidence));
   if (unsupportedRisky.length > 0) {
     addBlocker("critical", "unsupported-claim", `The deliverable contains ${unsupportedRisky.length} high-risk material claim(s) that the supplied evidence does not support.`, "Remove, qualify, or explicitly source every material factual claim that cannot be supported by verified evidence.");
+  }
+
+  const conflictingRisky = riskySentences.filter((sentence) => conflictingEvidenceForClaim(sentence, input.evidence));
+  if (conflictingRisky.length > 0) {
+    addBlocker("critical", "conflicting-evidence", `The deliverable contains ${conflictingRisky.length} material claim(s) where supplied evidence contains conflicting numeric observations that are not explicitly reconciled.`, "Reconcile conflicting evidence before delivery: qualify the claim, present the disagreement or range, or obtain stronger verified evidence.");
   }
 
   const rejectionPattern = REJECTION_PATTERNS.find((pattern) => pattern.test(content));
