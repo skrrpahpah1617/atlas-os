@@ -11,6 +11,7 @@ import type {
 import { TaskEngine } from "./task-engine";
 import { loadState, saveState } from "../data/store";
 import { ATLAS_CONFIG } from "./config";
+import { validateMissionCheckpoint } from "./checkpoints";
 
 const LEASE_RENEWAL_INTERVAL_DIVISOR = 3;
 
@@ -92,6 +93,16 @@ export class AtlasCore {
       const missionTasks = this.state.tasks.filter((task) => task.missionId === id);
       if (missionTasks.length === 0 || missionTasks.some((task) => task.status !== "completed")) {
         throw new Error("Mission cannot be completed until all mission tasks are completed");
+      }
+
+      const hasDeliveryTask = missionTasks.some((task) => task.kind === "delivery");
+      if (hasDeliveryTask) {
+        const deliveryCheckpoint = (this.state.checkpoints ?? [])
+          .filter((checkpoint) => checkpoint.missionId === id && checkpoint.stage === "delivery_verified")
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+        if (!deliveryCheckpoint || !validateMissionCheckpoint(this.state, deliveryCheckpoint)) {
+          throw new Error("Commercial mission cannot be completed until a valid delivery verification checkpoint exists");
+        }
       }
 
       if (mission.successCriteria.length > 0) {
