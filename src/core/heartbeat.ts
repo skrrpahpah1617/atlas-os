@@ -1,4 +1,4 @@
-import type { AtlasState, AtlasTask, TaskPriority, MissionStatus } from "./types";
+import type { AtlasState, AtlasTask, TaskPriority, MissionStatus, AtlasMission } from "./types";
 import { reconcileMissionStatuses } from "./mission-lifecycle";
 
 export interface HeartbeatOptions {
@@ -20,7 +20,7 @@ export interface HeartbeatReport {
 export interface HeartbeatCore {
   getState(): AtlasState;
   runPendingTasks(limit?: number, missionId?: string, workerId?: string, leaseMs?: number): Promise<AtlasTask[]>;
-  updateMissionStatus(id: string, status: MissionStatus): unknown;
+  updateMissionStatus(id: string, status: MissionStatus): AtlasMission | null;
   emit(type: string, payload?: Record<string, unknown>): unknown;
 }
 
