@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/tests/core.test.ts && tsx src/tests/discovery.test.ts && tsx src/tests/outcome.test.ts && tsx src/tests/brief-research.test.ts && tsx src/tests/brief-outcome.test.ts && tsx src/tests/qualification-verification.test.ts && tsx src/tests/web-search-pool.test.ts && tsx src/tests/client-intake.test.ts && tsx src/tests/delivery.test.ts && tsx src/tests/analysis.test.ts && tsx src/tests/lease-fencing.test.ts && tsx src/tests/web-fetch-hardening.test.ts && tsx src/tests/quality-gate.test.ts && tsx src/tests/reliability.test.ts && tsx src/tests/customer-review.test.ts && tsx src/tests/economic-governor.test.ts && tsx src/tests/writer-zero-cost.test.ts && tsx src/tests/heartbeat.test.ts && tsx src/tests/resource-accounting.test.ts && tsx src/tests/goal-lineage.test.ts && tsx src/tests/agent-governance.test.ts && tsx src/tests/decision-engine.test.ts && tsx src/tests/task-dependencies.test.ts && tsx src/tests/context-knowledge.test.ts",
+    "test": "tsx src/tests/core.test.ts && tsx src/tests/discovery.test.ts && tsx src/tests/outcome.test.ts && tsx src/tests/brief-research.test.ts && tsx src/tests/brief-outcome.test.ts && tsx src/tests/qualification-verification.test.ts && tsx src/tests/web-search-pool.test.ts && tsx src/tests/client-intake.test.ts && tsx src/tests/delivery.test.ts && tsx src/tests/analysis.test.ts && tsx src/tests/lease-fencing.test.ts && tsx src/tests/web-fetch-hardening.test.ts && tsx src/tests/quality-gate.test.ts && tsx src/tests/reliability.test.ts && tsx src/tests/customer-review.test.ts && tsx src/tests/economic-governor.test.ts && tsx src/tests/writer-zero-cost.test.ts && tsx src/tests/heartbeat.test.ts && tsx src/tests/resource-accounting.test.ts && tsx src/tests/goal-lineage.test.ts && tsx src/tests/agent-governance.test.ts && tsx src/tests/decision-engine.test.ts && tsx src/tests/task-dependencies.test.ts && tsx src/tests/context-knowledge.test.ts && tsx src/tests/scheduler-concurrency.test.ts",
     "test:core": "tsx src/tests/core.test.ts",
     "test:discovery": "tsx src/tests/discovery.test.ts",
     "test:outcome": "tsx src/tests/outcome.test.ts",
@@ -33,6 +33,7 @@
     "test:decision-engine": "tsx src/tests/decision-engine.test.ts",
     "test:task-dependencies": "tsx src/tests/task-dependencies.test.ts",
     "test:context-knowledge": "tsx src/tests/context-knowledge.test.ts",
+    "test:scheduler-concurrency": "tsx src/tests/scheduler-concurrency.test.ts",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
