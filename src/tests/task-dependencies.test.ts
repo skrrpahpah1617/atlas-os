@@ -15,6 +15,7 @@ async function run(): Promise<void> {
   const first = core.createTask("research", "research", "high", { missionId: mission.id });
   const second = core.createTask("analysis", "analysis", "high", { missionId: mission.id, dependsOnTaskIds: [first.id] });
   assert.deepEqual(second.dependsOnTaskIds, [first.id], "task dependencies must persist");
+  assert.equal(core.claimTask(second.id, "claim-boundary-worker"), null, "direct task claims must not bypass unfinished prerequisites");
   assert.throws(
     () => core.createTask("bad dependency", "", "medium", { missionId: mission.id, dependsOnTaskIds: ["missing-task"] }),
     /dependency not found/,
