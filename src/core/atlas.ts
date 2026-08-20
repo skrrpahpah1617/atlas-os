@@ -21,7 +21,9 @@ export class AtlasCore {
   constructor() {
     this.state = loadState();
     this.state.missions ??= [];
-    this.taskEngine = new TaskEngine(this.state);
+    this.taskEngine = new TaskEngine(this.state, {
+      onRecoveryPersist: () => this.persist(),
+    });
   }
 
   getState(): AtlasState {

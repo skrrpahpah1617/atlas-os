@@ -11,18 +11,24 @@ import { getObservedResourceUsage, runWithResourceContext } from "./resource-con
 import { assertAgentCanExecuteTask } from "./agent-governance";
 import { ATLAS_CONFIG } from "./config";
 
-export interface TaskEngineOptions { taskTimeoutMs?: number; }
+export interface TaskEngineOptions {
+  taskTimeoutMs?: number;
+  onRecoveryPersist?: () => void;
+}
 const CANCELLATION_GRACE_MS = 1_000;
 
 export class TaskEngine {
   private readonly taskTimeoutMs: number;
+  private readonly onRecoveryPersist?: () => void;
   constructor(private state: AtlasState, options: TaskEngineOptions = {}) {
     this.taskTimeoutMs = Math.max(1, options.taskTimeoutMs ?? ATLAS_CONFIG.limits.defaultTaskTimeoutMs);
+    this.onRecoveryPersist = options.onRecoveryPersist;
     this.recoverInterruptedTasks();
   }
 
   private recoverInterruptedTasks(): void {
     const now = Date.now();
+    let recovered = false;
     for (const task of this.state.tasks) {
       if (task.status !== "running") continue;
       const expiry = task.leaseExpiresAt ? Date.parse(task.leaseExpiresAt) : 0;
@@ -36,9 +42,11 @@ export class TaskEngine {
       task.recoveryAction = "retry";
       task.lastError = "Recovered interrupted task after worker restart or expired lease.";
       task.updatedAt = new Date(now).toISOString();
+      recovered = true;
       this.state.events.push({ id: crypto.randomUUID(), type: "task.recovered", timestamp: new Date(now).toISOString(), payload: { taskId: task.id, reason: task.lastError } });
     }
     if (this.state.events.length > ATLAS_CONFIG.limits.maxEvents) this.state.events.splice(0, this.state.events.length - ATLAS_CONFIG.limits.maxEvents);
+    if (recovered) this.onRecoveryPersist?.();
   }
 
   async execute(task: AtlasTask): Promise<void> {
