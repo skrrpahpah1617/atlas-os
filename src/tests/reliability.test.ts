@@ -59,11 +59,13 @@ async function run(): Promise<void> {
     result: undefined,
   };
   const recoveryState: AtlasState = { status: "running", schemaVersion: 2, revision: 0, missions: [], checkpoints: [], tasks: [interrupted], events: [] };
-  new TaskEngine(recoveryState);
+  let persistedRecovery = false;
+  new TaskEngine(recoveryState, { onRecoveryPersist: () => { persistedRecovery = true; } });
   assert.equal(interrupted.status, "pending", "expired running work must be returned to the scheduler after restart");
   assert.equal(interrupted.failureClass, "transient");
   assert.equal(interrupted.recoveryAction, "retry");
   assert.equal(interrupted.leaseToken, undefined, "stale lease credentials must be cleared during recovery");
+  assert.equal(persistedRecovery, true, "restart recovery must request durable persistence before scheduling resumes");
 
   console.log("ATLAS reliability tests passed.");
 }
