@@ -14,6 +14,12 @@ import { ATLAS_CONFIG } from "./config";
 
 const LEASE_RENEWAL_INTERVAL_DIVISOR = 3;
 
+function dependenciesReady(state: AtlasState, task: AtlasTask): boolean {
+  const dependencies = task.dependsOnTaskIds ?? [];
+  if (dependencies.length === 0) return true;
+  return dependencies.every((dependencyId) => state.tasks.some((candidate) => candidate.id === dependencyId && candidate.status === "completed"));
+}
+
 export class AtlasCore {
   private state: AtlasState;
   private taskEngine: TaskEngine;
@@ -222,6 +228,16 @@ export class AtlasCore {
     const duration = Math.max(1_000, leaseMs);
     const task = this.state.tasks.find((item) => item.id === id);
     if (!task) return null;
+
+    if (!dependenciesReady(this.state, task)) {
+      this.emit("task.claim_blocked", {
+        taskId: task.id,
+        workerId: normalizedWorkerId,
+        reason: "Task prerequisites are not completed.",
+        dependencyIds: task.dependsOnTaskIds ?? [],
+      });
+      return null;
+    }
 
     const now = Date.now();
     const leaseExpiresAt = task.leaseExpiresAt ? Date.parse(task.leaseExpiresAt) : 0;
