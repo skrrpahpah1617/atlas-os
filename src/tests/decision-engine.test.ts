@@ -41,6 +41,18 @@ function run(): void {
   assert.equal(followUp.input?.followUpDepth, 1);
   assert.equal(followUp.input?.sourceTaskId, source.id);
 
+  const researchPlan = planFollowUp({
+    qualification: {
+      prospectId: "prospect-2",
+      qualified: false,
+      score: 70,
+      criteria: { hasPotentialNeed: false, hasEvidence: true },
+    },
+  }, source);
+  assert.ok(researchPlan);
+  assert.equal(researchPlan?.kind, "client-research");
+  assert.equal(researchPlan?.assignedAgent, "client-researcher");
+
   assert.equal(hasExistingFollowUp(state([source, followUp]), source), true);
   assert.equal(hasExistingFollowUp(state([source, { ...followUp, status: "failed" }]), source), false);
 }
