@@ -363,10 +363,11 @@ export class AtlasCore {
     return structuredClone(task);
   }
 
-  async runPendingTasks(limit = 10, missionId?: string, workerId?: string, leaseMs?: number): Promise<AtlasTask[]> {
+  async runPendingTasks(limit = 10, missionId?: string, workerId?: string, leaseMs?: number, maxConcurrency?: number): Promise<AtlasTask[]> {
     const { TaskScheduler } = await import("./scheduler");
     const scheduler = new TaskScheduler(this, {
       maxTasksPerCycle: limit,
+      maxConcurrency,
       missionId,
       workerId,
       leaseMs,

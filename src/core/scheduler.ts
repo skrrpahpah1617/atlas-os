@@ -11,6 +11,7 @@ const priorityRank: Record<TaskPriority, number> = {
 
 export interface SchedulerOptions {
   maxTasksPerCycle?: number;
+  maxConcurrency?: number;
   workerId?: string;
   leaseMs?: number;
   missionId?: string;
@@ -35,6 +36,7 @@ export class TaskScheduler {
   async runCycle(): Promise<AtlasTask[]> {
     const state: AtlasState = this.core.getState();
     const limit = Math.max(1, this.options.maxTasksPerCycle ?? 10);
+    const concurrency = Math.min(limit, Math.max(1, this.options.maxConcurrency ?? 1));
     const now = Date.now();
 
     const pending = state.tasks
@@ -53,19 +55,21 @@ export class TaskScheduler {
       .slice(0, limit);
 
     const completed: AtlasTask[] = [];
+    for (let index = 0; index < pending.length; index += concurrency) {
+      const batchCandidates = pending.slice(index, index + concurrency);
+      const claimed: AtlasTask[] = [];
+      for (const candidate of batchCandidates) {
+        const lease = this.core.claimTask(
+          candidate.id,
+          this.workerId,
+          this.options.leaseMs ?? ATLAS_CONFIG.limits.defaultTaskLeaseMs,
+        );
+        if (lease) claimed.push(lease);
+      }
 
-    for (const candidate of pending) {
-      const claimed = this.core.claimTask(
-        candidate.id,
-        this.workerId,
-        this.options.leaseMs ?? ATLAS_CONFIG.limits.defaultTaskLeaseMs,
-      );
-      if (!claimed) continue;
-      try {
-        const result = await this.core.executeTask(claimed, this.workerId);
-        if (result.status === "completed") completed.push(result);
-      } catch {
-        // TaskEngine records retries/terminal failures. Continue so one task cannot block unrelated work.
+      const results = await Promise.allSettled(claimed.map((task) => this.core.executeTask(task, this.workerId)));
+      for (const result of results) {
+        if (result.status === "fulfilled" && result.value.status === "completed") completed.push(result.value);
       }
     }
 
