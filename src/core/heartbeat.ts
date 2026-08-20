@@ -1,4 +1,5 @@
-import type { AtlasState, AtlasTask, TaskPriority } from "./types";
+import type { AtlasState, AtlasTask, TaskPriority, MissionStatus } from "./types";
+import { reconcileMissionStatuses } from "./mission-lifecycle";
 
 export interface HeartbeatOptions {
   maxTasks?: number;
@@ -19,6 +20,7 @@ export interface HeartbeatReport {
 export interface HeartbeatCore {
   getState(): AtlasState;
   runPendingTasks(limit?: number, missionId?: string, workerId?: string, leaseMs?: number): Promise<AtlasTask[]>;
+  updateMissionStatus(id: string, status: MissionStatus): unknown;
   emit(type: string, payload?: Record<string, unknown>): unknown;
 }
 
@@ -54,6 +56,7 @@ function selectableTasks(state: AtlasState, missionId?: string): AtlasTask[] {
 
 export async function runHeartbeat(core: HeartbeatCore, options: HeartbeatOptions = {}): Promise<HeartbeatReport> {
   const observedAt = new Date().toISOString();
+  reconcileMissionStatuses(core);
   const before = core.getState();
   const candidates = selectableTasks(before, options.missionId);
   const selectedTaskIds = candidates.slice(0, Math.max(1, options.maxTasks ?? 1)).map((task) => task.id);
@@ -79,6 +82,7 @@ export async function runHeartbeat(core: HeartbeatCore, options: HeartbeatOption
   }
 
   const completed = await core.runPendingTasks(selectedTaskIds.length, options.missionId, options.workerId, options.leaseMs);
+  reconcileMissionStatuses(core);
   const after = core.getState();
   const selectedSet = new Set(selectedTaskIds);
   const failedTaskIds = after.tasks
