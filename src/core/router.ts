@@ -5,8 +5,9 @@ export function routeTask(task: AtlasTask): AtlasAgentId {
 
   switch (task.kind) {
     case "prospecting":
-    case "client-research":
       return "prospector";
+    case "client-research":
+      return "client-researcher";
     case "research":
     case "summarization":
       return "researcher";
@@ -31,6 +32,10 @@ export function routeTask(task: AtlasTask): AtlasAgentId {
 
   if (content.includes("prospect") || content.includes("lead") || content.includes("find clients")) {
     return "prospector";
+  }
+
+  if (content.includes("client research") || content.includes("client-research")) {
+    return "client-researcher";
   }
 
   if (content.includes("research") || content.includes("investigate")) {
