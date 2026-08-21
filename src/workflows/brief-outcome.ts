@@ -25,6 +25,21 @@ async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<At
   return completed;
 }
 
+function requiredResearchSources(brief: AtlasProjectBrief): number {
+  const text = [...brief.requirements, ...brief.successCriteria].join(" ");
+  const matches = [...text.matchAll(/at\s+least\s+(\d+)\s+(?:(?:independent|distinct|separate)\s+)?(?:(?:public|primary|credible)\s+)?(?:sources?|references?)/gi)];
+  return matches.reduce((minimum, match) => Math.max(minimum, Number(match[1])), 1);
+}
+
+function assertResearchSufficiency(brief: AtlasProjectBrief, research: AtlasTask): void {
+  const required = requiredResearchSources(brief);
+  const sources = Array.isArray(research.result?.sources) ? research.result.sources as Array<{ url?: unknown }> : [];
+  const uniqueSources = new Set(sources.map((source) => typeof source.url === "string" ? source.url.trim() : "").filter(Boolean));
+  if (uniqueSources.size < required) {
+    throw new Error(`Research evidence is insufficient for the brief: requires at least ${required} distinct source(s), but only ${uniqueSources.size} usable source(s) were verified`);
+  }
+}
+
 function qualityReport(brief: AtlasProjectBrief, writer: AtlasTask, research: AtlasTask, analysis: AtlasTask, revisionAttempt: number): DeliverableQualityReport {
   const content = writer.result?.content;
   if (typeof content !== "string") throw new Error("Quality gate cannot evaluate a missing writer output");
@@ -69,6 +84,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     const researchTask = atlas.createTask(`Research brief: ${brief.projectName}`, `Collect evidence required to complete the project brief: ${brief.objective}`, "high", { missionId: mission.id, kind: "research", assignedAgent: "researcher", input: { brief }, maxAttempts: 1 });
     const completedResearch = await executeCreatedTask(atlas, researchTask);
     if (!completedResearch.result || Number(completedResearch.result.evidenceAdded ?? 0) < 1) throw new Error("Research stage did not produce verified evidence");
+    assertResearchSufficiency(brief, completedResearch);
 
     const analysisTask = atlas.createTask(`Analyze research: ${brief.projectName}`, `Synthesize the verified research into findings for the ${brief.deliverableType}.`, "high", { missionId: mission.id, kind: "analysis", assignedAgent: "analyst", input: { brief, research: completedResearch.result }, maxAttempts: 1 });
     const completedAnalysis = await executeCreatedTask(atlas, analysisTask);
