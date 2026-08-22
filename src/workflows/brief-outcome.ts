@@ -31,12 +31,34 @@ function requiredResearchSources(brief: AtlasProjectBrief): number {
   return matches.reduce((minimum, match) => Math.max(minimum, Number(match[1])), 1);
 }
 
+function requiresIndependentSources(brief: AtlasProjectBrief): boolean {
+  const text = [...brief.requirements, ...brief.successCriteria].join(" ");
+  return /at\s+least\s+\d+\s+independent\s+(?:(?:public|primary|credible)\s+)?(?:sources?|references?)/i.test(text);
+}
+
+function sourceOrigin(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
 function assertResearchSufficiency(brief: AtlasProjectBrief, research: AtlasTask): void {
   const required = requiredResearchSources(brief);
   const sources = Array.isArray(research.result?.sources) ? research.result.sources as Array<{ url?: unknown }> : [];
   const uniqueSources = new Set(sources.map((source) => typeof source.url === "string" ? source.url.trim() : "").filter(Boolean));
   if (uniqueSources.size < required) {
     throw new Error(`Research evidence is insufficient for the brief: requires at least ${required} distinct source(s), but only ${uniqueSources.size} usable source(s) were verified`);
+  }
+
+  if (requiresIndependentSources(brief)) {
+    const origins = new Set([...uniqueSources].map(sourceOrigin).filter((origin): origin is string => Boolean(origin)));
+    if (origins.size < required) {
+      throw new Error(`Research evidence is insufficient for the brief: requires at least ${required} independent source origin(s), but only ${origins.size} distinct origin(s) were verified`);
+    }
   }
 }
 
