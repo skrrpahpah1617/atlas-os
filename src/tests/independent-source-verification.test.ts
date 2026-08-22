@@ -34,14 +34,22 @@ globalThis.fetch = async (input) => {
   });
 };
 
-runBriefOutcomeWorkflow(brief, new AtlasCore())
-  .then(() => {
+async function main(): Promise<void> {
+  try {
+    await runBriefOutcomeWorkflow(brief, new AtlasCore());
     throw new Error("Expected same-origin sources to fail an independent-source requirement");
-  })
-  .catch((error: unknown) => {
+  } catch (error: unknown) {
+    if (/Expected same-origin sources/.test(String(error))) {
+      throw error;
+    }
     assert.match(String(error), /independent source domain/i);
     console.log("independent research source guard passed");
-  })
-  .finally(() => {
+  } finally {
     globalThis.fetch = originalFetch;
-  });
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});
