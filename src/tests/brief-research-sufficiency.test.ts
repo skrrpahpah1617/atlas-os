@@ -11,7 +11,11 @@ const brief = {
   tone: "direct and professional",
   deliverableType: "market assessment",
   successCriteria: ["Pricing comparison is evidence-backed and source-traceable"],
-  referenceUrls: ["https://example.com/source-one"],
+  referenceUrls: [
+    "https://example.com/source-one?utm_source=test",
+    "https://EXAMPLE.com/source-one?utm_medium=test",
+    "https://example.com/source-one#fragment",
+  ],
 };
 
 const originalFetch = globalThis.fetch;
@@ -22,11 +26,11 @@ globalThis.fetch = async () => new Response("Competitor pricing starts at $100 p
 
 runBriefOutcomeWorkflow(brief, new AtlasCore())
   .then(() => {
-    throw new Error("Expected insufficient research to block before analysis and delivery");
+    throw new Error("Expected duplicate URL variants to block before analysis and delivery");
   })
   .catch((error: unknown) => {
     assert.match(String(error), /requires at least 3 distinct source\(s\)/i);
-    console.log("brief research sufficiency guard passed");
+    console.log("brief research sufficiency normalization guard passed");
   })
   .finally(() => {
     globalThis.fetch = originalFetch;
