@@ -15,9 +15,9 @@ const briefBase = {
 async function run(): Promise<void> {
   const originalFetch = globalThis.fetch;
   const pages: Record<string, string> = {
-    "https://example.com/source-one": "Competitor One pricing starts at $100 per month and offers workflow automation. Contact sales for a consultation.",
-    "https://example.com/source-two": "Competitor Two pricing starts at $120 per month and offers workflow automation. Contact sales for a consultation.",
-    "https://example.com/source-three": "Competitor Three pricing starts at $140 per month and offers workflow automation. Contact sales for a consultation.",
+    "https://1.1.1.1/source-one": "Competitor One pricing starts at $100 per month and offers workflow automation. Contact sales for a consultation.",
+    "https://8.8.8.8/source-two": "Competitor Two pricing starts at $120 per month and offers workflow automation. Contact sales for a consultation.",
+    "https://9.9.9.9/source-three": "Competitor Three pricing starts at $140 per month and offers workflow automation. Contact sales for a consultation.",
   };
 
   globalThis.fetch = async (input) => {
@@ -36,7 +36,7 @@ async function run(): Promise<void> {
       () => runBriefOutcomeWorkflow({
         ...briefBase,
         projectName: "Commercial Validation - Insufficient Research",
-        referenceUrls: ["https://example.com/source-one"],
+        referenceUrls: ["https://1.1.1.1/source-one"],
       }, insufficientAtlas),
       /customer quality gate|evidence|research/i,
       "A multi-source pricing brief must not pass with one source",
@@ -53,9 +53,9 @@ async function run(): Promise<void> {
     assert.equal(result.qualityGate.passed, true);
     assert.equal(result.customerReview.passed, true);
     assert.equal(result.deliveryTask.status, "completed");
-    assert.match(result.artifact.content, /example\.com\/source-one/);
-    assert.match(result.artifact.content, /example\.com\/source-two/);
-    assert.match(result.artifact.content, /example\.com\/source-three/);
+    assert.match(result.artifact.content, /1\.1\.1\.1\/source-one/);
+    assert.match(result.artifact.content, /8\.8\.8\.8\/source-two/);
+    assert.match(result.artifact.content, /9\.9\.9\.9\/source-three/);
     assert.ok(result.artifact.contentHash);
     assert.ok(result.artifact.idempotencyKey.startsWith("task:"));
 

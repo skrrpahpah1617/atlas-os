@@ -25,18 +25,37 @@ async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<At
   return completed;
 }
 
-function requiredResearchSources(brief: AtlasProjectBrief): number {
+interface ResearchRequirement {
+  minimum: number;
+  independent: boolean;
+}
+
+function requiredResearchSources(brief: AtlasProjectBrief): ResearchRequirement {
   const text = [...brief.requirements, ...brief.successCriteria].join(" ");
-  const matches = [...text.matchAll(/at\s+least\s+(\d+)\s+(?:(?:independent|distinct|separate)\s+)?(?:(?:public|primary|credible)\s+)?(?:sources?|references?)/gi)];
-  return matches.reduce((minimum, match) => Math.max(minimum, Number(match[1])), 1);
+  const matches = [...text.matchAll(/at\s+least\s+(\d+)\s+(?:(independent|distinct|separate)\s+)?(?:(?:public|primary|credible)\s+)?(?:sources?|references?)/gi)];
+  return {
+    minimum: matches.reduce((minimum, match) => Math.max(minimum, Number(match[1])), 1),
+    independent: matches.some((match) => Boolean(match[2])),
+  };
+}
+
+function sourceOrigin(url: string): string {
+  try {
+    return new URL(url).origin.toLowerCase();
+  } catch {
+    return url.trim().toLowerCase();
+  }
 }
 
 function assertResearchSufficiency(brief: AtlasProjectBrief, research: AtlasTask): void {
-  const required = requiredResearchSources(brief);
+  const requirement = requiredResearchSources(brief);
   const sources = Array.isArray(research.result?.sources) ? research.result.sources as Array<{ url?: unknown }> : [];
   const uniqueSources = new Set(sources.map((source) => typeof source.url === "string" ? source.url.trim() : "").filter(Boolean));
-  if (uniqueSources.size < required) {
-    throw new Error(`Research evidence is insufficient for the brief: requires at least ${required} distinct source(s), but only ${uniqueSources.size} usable source(s) were verified`);
+  const independentSources = new Set([...uniqueSources].map(sourceOrigin));
+  const count = requirement.independent ? independentSources.size : uniqueSources.size;
+  if (count < requirement.minimum) {
+    const unit = requirement.independent ? "independent source domain(s)" : "distinct source(s)";
+    throw new Error(`Research evidence is insufficient for the brief: requires at least ${requirement.minimum} ${unit}, but only ${count} usable source(s) were verified`);
   }
 }
 
