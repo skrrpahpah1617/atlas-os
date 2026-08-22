@@ -25,7 +25,7 @@ runBriefOutcomeWorkflow(brief, new AtlasCore())
     throw new Error("Expected insufficient research to block before analysis and delivery");
   })
   .catch((error: unknown) => {
-    assert.match(String(error), /requires at least 3 distinct source\(s\)/i);
+    assert.match(String(error), /requires at least 3 independent source domain\(s\)/i);
     console.log("brief research sufficiency guard passed");
   })
   .finally(() => {
