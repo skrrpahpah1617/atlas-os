@@ -1,4 +1,6 @@
 import dns from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 import { recordObservedResourceUsage } from "../../core/resource-context";
 
@@ -10,6 +12,17 @@ export interface WebPage {
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
+
+type DnsLookup = typeof dns.lookup;
+type RequestImpl = (
+  options: http.RequestOptions & Partial<https.RequestOptions>,
+  callback: (response: http.IncomingMessage) => void,
+) => http.ClientRequest;
+
+interface SafeRemoteTarget {
+  parsed: URL;
+  connectAddress: string;
+}
 
 function isPrivateIp(address: string): boolean {
   const normalized = address.toLowerCase().replace(/^\[|\]$/g, "");
@@ -24,7 +37,7 @@ function isPrivateIp(address: string): boolean {
   return true;
 }
 
-async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
+async function assertSafeRemoteUrl(rawUrl: string, lookupImpl: DnsLookup = dns.lookup): Promise<SafeRemoteTarget> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -43,12 +56,12 @@ async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
 
   if (net.isIP(hostname)) {
     if (isPrivateIp(hostname)) throw new Error("ATLAS web fetch rejected a private or loopback address");
-    return parsed;
+    return { parsed, connectAddress: hostname };
   }
 
   let addresses: Array<{ address: string; family: number }>;
   try {
-    addresses = await dns.lookup(hostname, { all: true, order: "verbatim" });
+    addresses = await lookupImpl(hostname, { all: true, order: "verbatim" });
   } catch {
     throw new Error(`ATLAS web fetch could not resolve hostname: ${hostname}`);
   }
@@ -57,7 +70,96 @@ async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
     throw new Error("ATLAS web fetch rejected a hostname resolving to a private or loopback address");
   }
 
-  return parsed;
+  return { parsed, connectAddress: addresses[0].address };
+}
+
+function formatHostHeader(parsed: URL): string {
+  const hostname = parsed.hostname.includes(":") ? `[${parsed.hostname}]` : parsed.hostname;
+  return parsed.port ? `${hostname}:${parsed.port}` : hostname;
+}
+
+function defaultRequestImpl(
+  options: http.RequestOptions & Partial<https.RequestOptions>,
+  callback: (response: http.IncomingMessage) => void,
+): http.ClientRequest {
+  return (options.protocol === "https:" ? https.request : http.request)(options, callback);
+}
+
+async function fetchPinnedRemote(
+  target: SafeRemoteTarget,
+  signal: AbortSignal | undefined,
+  requestImpl: RequestImpl,
+): Promise<Response> {
+  const { parsed, connectAddress } = target;
+  const requestOptions: http.RequestOptions & Partial<https.RequestOptions> = {
+    protocol: parsed.protocol,
+    hostname: connectAddress,
+    port: parsed.port || undefined,
+    path: `${parsed.pathname}${parsed.search}`,
+    method: "GET",
+    headers: {
+      "User-Agent": "ATLAS-Research/0.1",
+      Host: formatHostHeader(parsed),
+    },
+    ...(parsed.protocol === "https:" ? { servername: parsed.hostname } : {}),
+  };
+
+  return new Promise<Response>((resolve, reject) => {
+    let settled = false;
+    const fail = (error: Error) => {
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+    };
+
+    const req = requestImpl(requestOptions, (response) => {
+      const chunks: Buffer[] = [];
+      let total = 0;
+
+      response.on("data", (chunk: Buffer | string) => {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        total += buffer.byteLength;
+        if (total > MAX_RESPONSE_BYTES) {
+          req.destroy();
+          fail(new Error(`ATLAS web response exceeds the ${MAX_RESPONSE_BYTES}-byte limit`));
+          return;
+        }
+        chunks.push(buffer);
+      });
+      response.on("end", () => {
+        if (settled) return;
+        settled = true;
+        const headers: [string, string][] = [];
+        for (const [key, value] of Object.entries(response.headers)) {
+          if (value == null) continue;
+          headers.push([key, Array.isArray(value) ? value.join(", ") : value]);
+        }
+        resolve(new Response(Buffer.concat(chunks, total), {
+          status: response.statusCode ?? 0,
+          statusText: response.statusMessage ?? "",
+          headers,
+        }));
+      });
+      response.on("error", fail);
+    });
+
+    req.on("error", fail);
+    if (signal) {
+      if (signal.aborted) {
+        req.destroy();
+        fail(new Error("ATLAS web fetch aborted"));
+        return;
+      }
+      const onAbort = () => {
+        req.destroy();
+        fail(new Error("ATLAS web fetch aborted"));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      req.on("close", () => signal.removeEventListener("abort", onAbort));
+    }
+    req.end();
+  });
 }
 
 async function readResponseBody(response: Response): Promise<string> {
@@ -99,18 +201,22 @@ export async function fetchWebPage(
   url: string,
   signal?: AbortSignal,
   fetchImpl: typeof fetch = fetch,
+  lookupImpl: DnsLookup = dns.lookup,
+  requestImpl: RequestImpl = defaultRequestImpl,
 ): Promise<WebPage> {
   let currentUrl = url;
   recordObservedResourceUsage({ toolCalls: 1 });
 
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
-    const safeUrl = await assertSafeRemoteUrl(currentUrl);
+    const safeTarget = await assertSafeRemoteUrl(currentUrl, lookupImpl);
     recordObservedResourceUsage({ externalRequests: 1 });
-    const response = await fetchImpl(safeUrl, {
-      headers: { "User-Agent": "ATLAS-Research/0.1" },
-      redirect: "manual",
-      signal,
-    });
+    const response = fetchImpl === fetch
+      ? await fetchPinnedRemote(safeTarget, signal, requestImpl)
+      : await fetchImpl(safeTarget.parsed, {
+          headers: { "User-Agent": "ATLAS-Research/0.1" },
+          redirect: "manual",
+          signal,
+        });
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
@@ -120,7 +226,7 @@ export async function fetchWebPage(
       if (redirectCount === MAX_REDIRECTS) {
         throw new Error("ATLAS web fetch exceeded the redirect limit");
       }
-      currentUrl = new URL(location, safeUrl).toString();
+      currentUrl = new URL(location, safeTarget.parsed).toString();
       continue;
     }
 
@@ -138,7 +244,7 @@ export async function fetchWebPage(
       .replace(/\s+/g, " ")
       .trim();
 
-    return { url: safeUrl.toString(), title, text };
+    return { url: safeTarget.parsed.toString(), title, text };
   }
 
   throw new Error("ATLAS web fetch failed unexpectedly");
