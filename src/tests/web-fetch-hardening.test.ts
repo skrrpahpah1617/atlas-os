@@ -49,7 +49,7 @@ async function run(): Promise<void> {
 
   const observedRequests: Array<{ hostname?: string; hostHeader?: string; servername?: string }> = [];
   const lookupImpl = async () => [{ address: "93.184.216.34", family: 4 as const }];
-  const requestImpl = (options: { hostname?: string; headers?: Record<string, string>; servername?: string }, callback: (response: EventEmitter & { statusCode: number; statusMessage: string; headers: Record<string, string>; on: EventEmitter["on"] }) => void) => {
+  const requestImpl = (options: { hostname?: string; headers?: Record<string, string>; servername?: string }, callback: (response: EventEmitter & { statusCode: number; statusMessage: string; headers: Record<string, string> }) => void) => {
     observedRequests.push({
       hostname: options.hostname,
       hostHeader: options.headers?.Host,
@@ -67,7 +67,7 @@ async function run(): Promise<void> {
       response.statusMessage = "OK";
       response.headers = { "content-type": "text/html" };
       queueMicrotask(() => {
-        callback(response as never);
+        callback(response);
         response.emit("data", "<html><title>Pinned</title><body>safe</body></html>");
         response.emit("end");
       });
@@ -80,7 +80,7 @@ async function run(): Promise<void> {
     undefined,
     fetch,
     lookupImpl,
-    requestImpl,
+    requestImpl as never,
   );
   assert.equal(pinnedPage.title, "Pinned");
   assert.deepEqual(observedRequests, [{
@@ -104,7 +104,7 @@ async function run(): Promise<void> {
       response.statusMessage = "Found";
       response.headers = { location: "http://127.0.0.1:8080/private" };
       queueMicrotask(() => {
-        callback(response as never);
+        callback(response);
         response.emit("end");
       });
     };
@@ -112,7 +112,7 @@ async function run(): Promise<void> {
   };
 
   await assert.rejects(
-    () => fetchWebPage("http://rebind.test/", undefined, fetch, lookupImpl, redirectRequestImpl),
+    () => fetchWebPage("http://rebind.test/", undefined, fetch, lookupImpl, redirectRequestImpl as never),
     /private or loopback address/,
     "a redirect must be revalidated before a second connection is attempted",
   );
