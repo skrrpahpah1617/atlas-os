@@ -31,12 +31,23 @@ function requiredResearchSources(brief: AtlasProjectBrief): number {
   return matches.reduce((minimum, match) => Math.max(minimum, Number(match[1])), 1);
 }
 
+function sourceOrigin(url: unknown): string | undefined {
+  if (typeof url !== "string" || !url.trim()) return undefined;
+  try {
+    const parsed = new URL(url.trim());
+    if (!/^https?:$/i.test(parsed.protocol)) return undefined;
+    return parsed.origin.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
 function assertResearchSufficiency(brief: AtlasProjectBrief, research: AtlasTask): void {
   const required = requiredResearchSources(brief);
   const sources = Array.isArray(research.result?.sources) ? research.result.sources as Array<{ url?: unknown }> : [];
-  const uniqueSources = new Set(sources.map((source) => typeof source.url === "string" ? source.url.trim() : "").filter(Boolean));
-  if (uniqueSources.size < required) {
-    throw new Error(`Research evidence is insufficient for the brief: requires at least ${required} distinct source(s), but only ${uniqueSources.size} usable source(s) were verified`);
+  const uniqueOrigins = new Set(sources.map((source) => sourceOrigin(source.url)).filter((origin): origin is string => Boolean(origin)));
+  if (uniqueOrigins.size < required) {
+    throw new Error(`Research evidence is insufficient for the brief: requires at least ${required} independent source origin(s), but only ${uniqueOrigins.size} independent origin(s) were verified`);
   }
 }
 
