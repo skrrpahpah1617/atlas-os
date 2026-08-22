@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { fetchWebPage } from "../tools/web/fetch";
 
 async function run(): Promise<void> {
@@ -45,6 +46,77 @@ async function run(): Promise<void> {
   const page = await fetchWebPage("https://93.184.216.34/", undefined, validFetch);
   assert.equal(page.title, "Safe source");
   assert.match(page.text, /Verified public content/);
+
+  const observedRequests: Array<{ hostname?: string; hostHeader?: string; servername?: string }> = [];
+  const lookupImpl = async () => [{ address: "93.184.216.34", family: 4 as const }];
+  const requestImpl = (options: { hostname?: string; headers?: Record<string, string>; servername?: string }, callback: (response: EventEmitter & { statusCode: number; statusMessage: string; headers: Record<string, string>; on: EventEmitter["on"] }) => void) => {
+    observedRequests.push({
+      hostname: options.hostname,
+      hostHeader: options.headers?.Host,
+      servername: options.servername,
+    });
+    const request = new EventEmitter() as EventEmitter & { destroy: () => void; end: () => void };
+    request.destroy = () => undefined;
+    request.end = () => {
+      const response = new EventEmitter() as EventEmitter & {
+        statusCode: number;
+        statusMessage: string;
+        headers: Record<string, string>;
+      };
+      response.statusCode = 200;
+      response.statusMessage = "OK";
+      response.headers = { "content-type": "text/html" };
+      queueMicrotask(() => {
+        callback(response as never);
+        response.emit("data", "<html><title>Pinned</title><body>safe</body></html>");
+        response.emit("end");
+      });
+    };
+    return request as never;
+  };
+
+  const pinnedPage = await fetchWebPage(
+    "https://rebind.test/research?q=1",
+    undefined,
+    fetch,
+    lookupImpl,
+    requestImpl,
+  );
+  assert.equal(pinnedPage.title, "Pinned");
+  assert.deepEqual(observedRequests, [{
+    hostname: "93.184.216.34",
+    hostHeader: "rebind.test",
+    servername: "rebind.test",
+  }], "the approved DNS address must be the connection target while Host/SNI preserve the original hostname");
+
+  const redirectPinnedRequests: string[] = [];
+  const redirectRequestImpl = (options: { hostname?: string }, callback: (response: EventEmitter & { statusCode: number; statusMessage: string; headers: Record<string, string> }) => void) => {
+    redirectPinnedRequests.push(options.hostname ?? "");
+    const request = new EventEmitter() as EventEmitter & { destroy: () => void; end: () => void };
+    request.destroy = () => undefined;
+    request.end = () => {
+      const response = new EventEmitter() as EventEmitter & {
+        statusCode: number;
+        statusMessage: string;
+        headers: Record<string, string>;
+      };
+      response.statusCode = 302;
+      response.statusMessage = "Found";
+      response.headers = { location: "http://127.0.0.1:8080/private" };
+      queueMicrotask(() => {
+        callback(response as never);
+        response.emit("end");
+      });
+    };
+    return request as never;
+  };
+
+  await assert.rejects(
+    () => fetchWebPage("http://rebind.test/", undefined, fetch, lookupImpl, redirectRequestImpl),
+    /private or loopback address/,
+    "a redirect must be revalidated before a second connection is attempted",
+  );
+  assert.deepEqual(redirectPinnedRequests, ["93.184.216.34"]);
 
   console.log("Web fetch hardening tests passed.");
 }
