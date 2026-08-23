@@ -200,7 +200,7 @@ async function readResponseBody(response: Response): Promise<string> {
 export async function fetchWebPage(
   url: string,
   signal?: AbortSignal,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl?: typeof fetch,
   lookupImpl: DnsLookup = dns.lookup,
   requestImpl: RequestImpl = defaultRequestImpl,
 ): Promise<WebPage> {
@@ -210,7 +210,7 @@ export async function fetchWebPage(
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
     const safeTarget = await assertSafeRemoteUrl(currentUrl, lookupImpl);
     recordObservedResourceUsage({ externalRequests: 1 });
-    const response = fetchImpl === fetch
+    const response = fetchImpl === undefined
       ? await fetchPinnedRemote(safeTarget, signal, requestImpl)
       : await fetchImpl(safeTarget.parsed, {
           headers: { "User-Agent": "ATLAS-Research/0.1" },
