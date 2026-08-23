@@ -48,7 +48,10 @@ async function run(): Promise<void> {
   assert.match(page.text, /Verified public content/);
 
   const observedRequests: Array<{ hostname?: string; hostHeader?: string; servername?: string }> = [];
-  const lookupImpl = async () => [{ address: "93.184.216.34", family: 4 as const }];
+  const lookupImpl = async (
+    _hostname: string,
+    _options: { all: true; order: "verbatim" },
+  ): Promise<Array<{ address: string; family: number }>> => [{ address: "93.184.216.34", family: 4 }];
   const requestImpl = (options: { hostname?: string; headers?: Record<string, string>; servername?: string }, callback: (response: EventEmitter & { statusCode: number; statusMessage: string; headers: Record<string, string> }) => void) => {
     observedRequests.push({
       hostname: options.hostname,
