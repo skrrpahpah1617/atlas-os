@@ -48,10 +48,14 @@ async function run(): Promise<void> {
   assert.match(page.text, /Verified public content/);
 
   const observedRequests: Array<{ hostname?: string; hostHeader?: string; servername?: string }> = [];
-  const lookupImpl = async (
-    _hostname: string,
-    _options: { all: true; order: "verbatim" },
-  ): Promise<Array<{ address: string; family: number }>> => [{ address: "93.184.216.34", family: 4 }];
+  const lookupImpl = (async (
+    hostname: string,
+    options: { all: true; order: "verbatim" },
+  ): Promise<Array<{ address: string; family: number }>> => {
+    assert.equal(hostname, "rebind.test");
+    assert.equal(options.all, true);
+    return [{ address: "93.184.216.34", family: 4 }];
+  }) as typeof import("node:dns/promises").lookup;
   const requestImpl = (options: { hostname?: string; headers?: Record<string, string>; servername?: string }, callback: (response: EventEmitter & { statusCode: number; statusMessage: string; headers: Record<string, string> }) => void) => {
     observedRequests.push({
       hostname: options.hostname,
