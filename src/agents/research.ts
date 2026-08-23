@@ -96,7 +96,7 @@ async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signa
   const sourceErrors: string[] = [];
   for (const url of urls) {
     try {
-      const page = await fetchWebPage(url, signal);
+      const page = await fetchWebPage(url, signal, globalThis.fetch);
       const observations = buildFindings(page.text);
       sources.push({ url: page.url, title: page.title, excerpt: page.text.slice(0, 1_500), observations });
     } catch (error) {
@@ -157,7 +157,7 @@ export const researchAgent: AtlasAgent = {
 
     prospect.status = "researching";
     prospect.updatedAt = new Date().toISOString();
-    const page = await fetchWebPage(prospect.website, signal);
+    const page = await fetchWebPage(prospect.website, signal, globalThis.fetch);
     const findings = buildFindings(page.text);
     for (const finding of findings) {
       prospect.evidence.push({ source: page.url, observation: finding, relevance: "Public website evidence collected during prospect research." });
