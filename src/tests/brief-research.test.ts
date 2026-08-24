@@ -26,17 +26,12 @@ async function run(): Promise<void> {
     updatedAt: new Date().toISOString(),
   };
 
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(
+  const testFetch = async () => new Response(
     "<html><head><title>Example Source</title></head><body><h1>Services</h1><p>Contact us for a demo. Our workflow automation integrates with existing systems.</p></body></html>",
     { status: 200, headers: { "content-type": "text/html" } },
   );
 
-  try {
-    await researchAgent.run(task);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  await researchAgent.run(task, undefined, { fetchImpl: testFetch });
 
   assert.equal(task.result?.status, "completed");
   assert.equal(task.result?.researchType, "project-brief");
