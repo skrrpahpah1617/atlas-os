@@ -39,6 +39,15 @@ async function run(): Promise<void> {
   assert.equal(strong.traceability.length, 4);
   assert.ok(strong.traceability.every((item) => item.verified));
 
+  const internalMetadataLeak = reviewAsCustomer({
+    brief,
+    evidence,
+    analysis,
+    content: "# Market report\n\nThis evidence-backed report identifies market signals and provides actionable recommendations for the business decision maker. This document is a zero-cost deterministic fallback and independent quality review remains mandatory before delivery. Source: example.com/source.",
+  });
+  assert.equal(internalMetadataLeak.passed, false, "internal execution metadata must block customer delivery");
+  assert.ok(internalMetadataLeak.blockers.some((item) => item.category === "internal-process-leak"));
+
   const missingRequirement = reviewAsCustomer({
     brief,
     evidence,
