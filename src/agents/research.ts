@@ -1,4 +1,4 @@
-import type { AtlasAgent } from "./registry";
+import type { AtlasAgent, AtlasAgentRunContext } from "./registry";
 import type { AtlasProjectBrief } from "../core/brief";
 import type { AtlasTask } from "../core/types";
 import { validateProjectBrief } from "../core/brief";
@@ -84,7 +84,7 @@ async function discoverBriefUrls(brief: AtlasProjectBrief): Promise<string[]> {
   return [...new Set(urls)].slice(0, 5);
 }
 
-async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signal?: AbortSignal): Promise<void> {
+async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<void> {
   const referenceUrls = brief.referenceUrls.filter((url: string) => /^https?:\/\//i.test(url));
   const urls = referenceUrls.length > 0 ? [...new Set(referenceUrls)].slice(0, 5) : await discoverBriefUrls(brief);
 
@@ -96,7 +96,7 @@ async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signa
   const sourceErrors: string[] = [];
   for (const url of urls) {
     try {
-      const page = await fetchWebPage(url, signal);
+      const page = await fetchWebPage(url, signal, fetchImpl);
       const observations = buildFindings(page.text);
       sources.push({ url: page.url, title: page.title, excerpt: page.text.slice(0, 1_500), observations });
     } catch (error) {
@@ -139,12 +139,12 @@ export const researchAgent: AtlasAgent = {
   description: "Collects, analyzes, and structures information for ATLAS.",
   capabilities: ["research", "information-analysis", "summarization", "prospect-research", "brief-research"],
 
-  async run(task: AtlasTask, signal?: AbortSignal): Promise<void> {
+  async run(task: AtlasTask, signal?: AbortSignal, context?: AtlasAgentRunContext): Promise<void> {
     console.log(`[researcher] Starting task: ${task.id}`);
     console.log(`[researcher] Objective: ${task.title}`);
     const brief = getBrief(task);
     if (brief) {
-      await runBriefResearch(task, brief, signal);
+      await runBriefResearch(task, brief, signal, context?.fetchImpl);
       console.log(`[researcher] Completed brief research task: ${task.id}`);
       return;
     }
