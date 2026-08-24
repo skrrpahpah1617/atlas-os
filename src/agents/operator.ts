@@ -7,20 +7,17 @@ export const operatorAgent: AtlasAgent = {
   id: "operator",
   name: "Operator",
   description: "Packages only independently quality-verified client output into a delivery-ready artifact.",
-  capabilities: [
-    "execution",
-    "delivery",
-    "artifact-packaging",
-  ],
+  capabilities: ["execution", "delivery", "artifact-packaging"],
 
   async run(task: AtlasTask): Promise<void> {
     const input = task.input ?? {};
     const projectName = typeof input.projectName === "string" ? input.projectName : "";
     const deliverableType = typeof input.deliverableType === "string" ? input.deliverableType : "";
     const content = typeof input.content === "string" ? input.content : "";
-    const qualityGate = input.qualityGate && typeof input.qualityGate === "object"
-      ? input.qualityGate as DeliverableQualityReport
-      : undefined;
+    const qualityGate = input.qualityGate && typeof input.qualityGate === "object" ? input.qualityGate as DeliverableQualityReport : undefined;
+    const successCriteria = Array.isArray(input.successCriteria)
+      ? input.successCriteria.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim())
+      : [];
 
     if (!qualityGate?.passed) throw new Error("Delivery is blocked because the customer quality gate did not pass");
     if (qualityGate.adversarialReview?.passed !== true) throw new Error("Delivery is blocked because the independent adversarial customer review did not pass");
@@ -33,7 +30,7 @@ export const operatorAgent: AtlasAgent = {
       objective: task.title,
       artifact,
       qualityGate,
-      successCriteriaMet: ["delivery artifact produced", "customer quality verified"],
+      successCriteriaMet: [...successCriteria, "delivery artifact produced", "customer quality verified"],
       summary: `Created a delivery-ready ${artifact.mimeType} artifact only after deterministic quality and adversarial customer review passed. Replay identity: ${artifact.idempotencyKey}/${artifact.contentHash}.`,
       completedAt: artifact.createdAt,
     };
