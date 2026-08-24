@@ -1,4 +1,4 @@
-import type { AtlasAgent, AtlasAgentRunContext } from "./registry";
+import type { AtlasAgent } from "./registry";
 import type { AtlasProjectBrief } from "../core/brief";
 import type { AtlasTask } from "../core/types";
 import { validateProjectBrief } from "../core/brief";
@@ -84,7 +84,12 @@ async function discoverBriefUrls(brief: AtlasProjectBrief): Promise<string[]> {
   return [...new Set(urls)].slice(0, 5);
 }
 
-async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<void> {
+async function runBriefResearch(
+  task: AtlasTask,
+  brief: AtlasProjectBrief,
+  signal?: AbortSignal,
+  fetchPage: typeof fetchWebPage = fetchWebPage,
+): Promise<void> {
   const referenceUrls = brief.referenceUrls.filter((url: string) => /^https?:\/\//i.test(url));
   const urls = referenceUrls.length > 0 ? [...new Set(referenceUrls)].slice(0, 5) : await discoverBriefUrls(brief);
 
@@ -96,7 +101,7 @@ async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signa
   const sourceErrors: string[] = [];
   for (const url of urls) {
     try {
-      const page = await fetchWebPage(url, signal, fetchImpl);
+      const page = await fetchPage(url, signal);
       const observations = buildFindings(page.text);
       sources.push({ url: page.url, title: page.title, excerpt: page.text.slice(0, 1_500), observations });
     } catch (error) {
@@ -133,53 +138,57 @@ async function runBriefResearch(task: AtlasTask, brief: AtlasProjectBrief, signa
   };
 }
 
-export const researchAgent: AtlasAgent = {
-  id: "researcher",
-  name: "Researcher",
-  description: "Collects, analyzes, and structures information for ATLAS.",
-  capabilities: ["research", "information-analysis", "summarization", "prospect-research", "brief-research"],
+export function createResearchAgent(fetchPage: typeof fetchWebPage = fetchWebPage): AtlasAgent {
+  return {
+    id: "researcher",
+    name: "Researcher",
+    description: "Collects, analyzes, and structures information for ATLAS.",
+    capabilities: ["research", "information-analysis", "summarization", "prospect-research", "brief-research"],
 
-  async run(task: AtlasTask, signal?: AbortSignal, context?: AtlasAgentRunContext): Promise<void> {
-    console.log(`[researcher] Starting task: ${task.id}`);
-    console.log(`[researcher] Objective: ${task.title}`);
-    const brief = getBrief(task);
-    if (brief) {
-      await runBriefResearch(task, brief, signal, context?.fetchImpl);
-      console.log(`[researcher] Completed brief research task: ${task.id}`);
-      return;
-    }
+    async run(task: AtlasTask, signal?: AbortSignal): Promise<void> {
+      console.log(`[researcher] Starting task: ${task.id}`);
+      console.log(`[researcher] Objective: ${task.title}`);
+      const brief = getBrief(task);
+      if (brief) {
+        await runBriefResearch(task, brief, signal, fetchPage);
+        console.log(`[researcher] Completed brief research task: ${task.id}`);
+        return;
+      }
 
-    const prospectId = typeof task.input?.prospectId === "string" ? task.input.prospectId : undefined;
-    if (!prospectId) throw new Error("Researcher requires input.prospectId or a validated input.brief");
-    const prospect = getProspect(prospectId);
-    if (!prospect) throw new Error(`Prospect not found: ${prospectId}`);
-    if (!prospect.website) throw new Error(`Prospect has no website: ${prospectId}`);
+      const prospectId = typeof task.input?.prospectId === "string" ? task.input.prospectId : undefined;
+      if (!prospectId) throw new Error("Researcher requires input.prospectId or a validated input.brief");
+      const prospect = getProspect(prospectId);
+      if (!prospect) throw new Error(`Prospect not found: ${prospectId}`);
+      if (!prospect.website) throw new Error(`Prospect has no website: ${prospectId}`);
 
-    prospect.status = "researching";
-    prospect.updatedAt = new Date().toISOString();
-    const page = await fetchWebPage(prospect.website, signal);
-    const findings = buildFindings(page.text);
-    for (const finding of findings) {
-      prospect.evidence.push({ source: page.url, observation: finding, relevance: "Public website evidence collected during prospect research." });
-    }
-    prospect.evidence = Array.from(new Map(prospect.evidence.map((evidence) => [`${evidence.source}|${evidence.observation}`, evidence])).values());
-    if (!prospect.potentialNeed && findings.some((finding) => /commercial|conversion|automation|AI|offering/i.test(finding))) {
-      prospect.potentialNeed = "Further research is warranted based on commercial or technology signals found on the public website.";
-    }
-    prospect.updatedAt = new Date().toISOString();
-    saveProspect(prospect);
-    task.result = {
-      agent: "researcher",
-      status: "completed",
-      objective: task.title,
-      prospectId,
-      website: page.url,
-      pageTitle: page.title,
-      findings,
-      evidenceAdded: findings.length,
-      summary: `Research completed for ${prospect.companyName}.`,
-      completedAt: new Date().toISOString(),
-    };
-    console.log(`[researcher] Completed task: ${task.id}`);
-  },
-};
+      prospect.status = "researching";
+      prospect.updatedAt = new Date().toISOString();
+      const page = await fetchPage(prospect.website, signal);
+      const findings = buildFindings(page.text);
+      for (const finding of findings) {
+        prospect.evidence.push({ source: page.url, observation: finding, relevance: "Public website evidence collected during prospect research." });
+      }
+      prospect.evidence = Array.from(new Map(prospect.evidence.map((evidence) => [`${evidence.source}|${evidence.observation}`, evidence])).values());
+      if (!prospect.potentialNeed && findings.some((finding) => /commercial|conversion|automation|AI|offering/i.test(finding))) {
+        prospect.potentialNeed = "Further research is warranted based on commercial or technology signals found on the public website.";
+      }
+      prospect.updatedAt = new Date().toISOString();
+      saveProspect(prospect);
+      task.result = {
+        agent: "researcher",
+        status: "completed",
+        objective: task.title,
+        prospectId,
+        website: page.url,
+        pageTitle: page.title,
+        findings,
+        evidenceAdded: findings.length,
+        summary: `Research completed for ${prospect.companyName}.`,
+        completedAt: new Date().toISOString(),
+      };
+      console.log(`[researcher] Completed task: ${task.id}`);
+    },
+  };
+}
+
+export const researchAgent = createResearchAgent();
