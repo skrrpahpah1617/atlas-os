@@ -1,15 +1,11 @@
 import type { AtlasTask } from "../core/types";
 
-export interface AtlasAgentRunContext {
-  fetchImpl?: typeof fetch;
-}
-
 export interface AtlasAgent {
   id: string;
   name: string;
   description: string;
   capabilities: string[];
-  run(task: AtlasTask, signal?: AbortSignal, context?: AtlasAgentRunContext): Promise<void>;
+  run(task: AtlasTask, signal?: AbortSignal): Promise<void>;
 }
 
 export class AgentRegistry {
