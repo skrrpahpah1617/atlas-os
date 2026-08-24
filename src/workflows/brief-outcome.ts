@@ -94,7 +94,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
   const brief: AtlasProjectBrief = validation.brief;
   const mission = atlas.createMission(brief.projectName, brief.objective, {
     constraints: brief.constraints,
-    successCriteria: ["research verified", "analysis verified", "client deliverable produced", "customer quality verified", "delivery artifact produced"],
+    successCriteria: [...brief.successCriteria, "research verified", "analysis verified", "client deliverable produced", "customer quality verified", "delivery artifact produced"],
     priority: "medium",
   });
   atlas.updateMissionStatus(mission.id, "running");
@@ -136,7 +136,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     const deliverable = completedWriter.result?.content;
     if (typeof deliverable !== "string" || deliverable.trim().length < 100) throw new Error("Writer stage did not produce a usable deliverable");
 
-    const deliveryTask = atlas.createTask(`Package deliverable: ${brief.projectName}`, "Create a delivery-ready artifact only after customer quality verification and adversarial customer review.", "high", { missionId: mission.id, kind: "delivery", assignedAgent: "operator", input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable, qualityGate: quality }, maxAttempts: 1 });
+    const deliveryTask = atlas.createTask(`Package deliverable: ${brief.projectName}`, "Create a delivery-ready artifact only after customer quality verification and adversarial customer review.", "high", { missionId: mission.id, kind: "delivery", assignedAgent: "operator", input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable, qualityGate: quality, brief }, maxAttempts: 1 });
     const completedDelivery = await executeCreatedTask(atlas, deliveryTask);
     const artifact = completedDelivery.result?.artifact;
     if (!artifact || typeof artifact !== "object") throw new Error("Delivery stage did not produce an artifact");
