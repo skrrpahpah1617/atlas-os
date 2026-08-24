@@ -41,6 +41,9 @@ const REJECTION_PATTERNS = [
   /feel free to reach out/i,
   /in conclusion,?\s*$/im,
 ];
+const INTERNAL_PROCESS_PATTERNS = [
+  /\b(?:ATLAS|internal workflow|internal instructions|internal review|quality gate|adversarial review|independent quality review|revision attempt|revision focus|previous draft was rejected|bounded revision|deterministic fallback|zero-cost deterministic fallback|fallback mode|verification note)\b/i,
+];
 const HIGH_RISK_CLAIM_PATTERNS = [
   /\b\d+(?:\.\d+)?\s*%/i,
   /(?:\$|₹|€|£)\s?\d/i,
@@ -163,6 +166,11 @@ export function reviewAsCustomer(input: CustomerReviewInput): CustomerReviewRepo
 
   if (input.evidence.length === 0 || input.analysis.evidenceCount < 1 || input.analysis.evidenceReferences.length < 1) {
     addBlocker("critical", "evidence-boundary", "A paying customer could not trust the deliverable because the review cannot establish a verified evidence boundary.", "Use only conclusions that can be traced to the supplied verified evidence.");
+  }
+
+  const internalProcessLeak = INTERNAL_PROCESS_PATTERNS.find((pattern) => pattern.test(content));
+  if (internalProcessLeak) {
+    addBlocker("high", "internal-process-leak", "The customer-facing deliverable exposes internal ATLAS execution, review, verification, or generation-process language.", "Remove all internal workflow, review, verification, fallback, or revision-process language from the customer-facing deliverable; retain only useful project content, evidence, analysis, and recommendations.");
   }
 
   const riskySentences = sentences(content).filter((sentence) => HIGH_RISK_CLAIM_PATTERNS.some((pattern) => pattern.test(sentence)));
