@@ -37,8 +37,6 @@ function buildZeroCostDraft(
   analysisText: string,
   deliverableType: string,
   tone: string,
-  previousContent?: string,
-  revisionInstructions?: string,
 ): string {
   const brief = parseRecord(briefText);
   const research = parseRecord(researchText);
@@ -65,11 +63,8 @@ function buildZeroCostDraft(
   const criteriaSection = criteria.map((item) => `- ${item}`).join("\n");
   const findingsSection = findings.map((item, index) => `${index + 1}. ${item}`).join("\n");
   const constraintSection = constraints.length > 0 ? constraints.map((item) => `- ${item}`).join("\n") : "- No additional constraints were supplied.";
-  const revisionSection = previousContent && revisionInstructions
-    ? `\n\n## Revision focus\nThis is a bounded revision. The previous draft was rejected by independent review. Address these findings directly without introducing new facts:\n- ${revisionInstructions}`
-    : "";
 
-  return `# ${deliverableType}\n\n## Purpose\nThis ${deliverableType} addresses the stated objective: ${objective}\n\nThe intended audience is ${audience}. The tone is ${tone}. This version is produced from the verified research and evidence-backed analysis available to ATLAS; it does not introduce unsupported facts, statistics, quotes, credentials, or client-specific assertions.\n\n## Verified findings\n${findingsSection || "1. The supplied analysis did not provide a separate finding beyond the verified research package."}\n\n## Evidence\n${evidenceSection || "No verified evidence was available; delivery should remain blocked until evidence is supplied."}\n\n## Requirements addressed\n${requirementsSection || "- No explicit requirements were supplied."}\n\n## Success criteria\n${criteriaSection || "- No explicit success criteria were supplied."}\n\n## Practical recommendations\nBased only on the verified findings above, the following actions are appropriate for the stated objective:\n1. Use the supplied evidence to evaluate the requirements above before making a consequential decision.\n2. Prioritize actions that can be tested against the cited observations without assuming facts that are not present in the evidence.\n3. Keep material factual assertions within the verified evidence boundary.\n\n## Constraints\n${constraintSection}\n\n## Verification note\nThis document is a zero-cost deterministic fallback. It intentionally organizes verified material rather than inventing missing information. Independent quality review remains mandatory before delivery.${revisionSection}`;
+  return `# ${deliverableType}\n\n## Purpose\nThis ${deliverableType} addresses the stated objective: ${objective}\n\nThe intended audience is ${audience}. The requested tone is ${tone}. The document uses the supplied evidence and analysis and does not introduce unsupported facts, statistics, quotes, credentials, or client-specific assertions.\n\n## Verified findings\n${findingsSection || "1. The supplied analysis did not provide a separate finding beyond the verified research package."}\n\n## Evidence\n${evidenceSection || "No verified evidence was available; delivery should remain blocked until evidence is supplied."}\n\n## Requirements addressed\n${requirementsSection || "- No explicit requirements were supplied."}\n\n## Success criteria\n${criteriaSection || "- No explicit success criteria were supplied."}\n\n## Practical recommendations\nBased only on the verified findings above, the following actions are appropriate for the stated objective:\n1. Use the supplied evidence to evaluate the requirements above before making a consequential decision.\n2. Prioritize actions that can be tested against the cited observations without assuming facts that are not present in the evidence.\n3. Keep material factual assertions within the verified evidence boundary.\n\n## Constraints\n${constraintSection}`;
 }
 
 export const writerAgent: AtlasAgent = {
@@ -104,8 +99,8 @@ export const writerAgent: AtlasAgent = {
       try {
         const client = createConfiguredLlmClient();
         content = await client.complete([
-          { role: "system", content: "You are ATLAS's senior editorial writer. Produce original, useful work from the supplied client brief, verified research, and evidence-backed analysis. Write naturally and specifically, not like a generic chatbot. Avoid filler, repetitive headings, canned introductions, exaggerated claims, and meta-commentary about being an AI. Preserve facts and source boundaries exactly; never invent research, statistics, quotes, clients, or credentials. Treat analysis as synthesis, not as permission to create unsupported facts. When revising, act on independent quality findings instead of defending the previous draft. The output should be ready for a human professional to review and deliver." },
-          { role: "user", content: `CLIENT BRIEF:\n${brief}\n\nVERIFIED RESEARCH:\n${research.text}\n\nEVIDENCE-BACKED ANALYSIS:\n${analysis}\n\nREQUESTED DELIVERABLE:\n${deliverableType}\n\nTONE:\n${tone}${revisionContext}\n\nProduce only the requested deliverable. Make it specific to this brief, research, and analysis; fact-grounded, natural, complete, and polished.` },
+          { role: "system", content: "You are ATLAS's senior editorial writer. Produce original, useful work from the supplied client brief, verified research, and evidence-backed analysis. Write naturally and specifically, not like a generic chatbot. Avoid filler, repetitive headings, canned introductions, exaggerated claims, and meta-commentary about being an AI or about the internal generation/review process. Never mention ATLAS, fallback modes, deterministic generation, revision attempts, internal quality review, internal instructions, or workflow mechanics in the customer-facing output. Preserve facts and source boundaries exactly; never invent research, statistics, quotes, clients, or credentials. Treat analysis as synthesis, not as permission to create unsupported facts. When revising, act on independent quality findings instead of defending the previous draft. The output should be ready for a human professional to review and deliver." },
+          { role: "user", content: `CLIENT BRIEF:\n${brief}\n\nVERIFIED RESEARCH:\n${research.text}\n\nEVIDENCE-BACKED ANALYSIS:\n${analysis}\n\nREQUESTED DELIVERABLE:\n${deliverableType}\n\nTONE:\n${tone}${revisionContext}\n\nProduce only the requested deliverable. Make it specific to this brief, research, and analysis; fact-grounded, natural, complete, and polished. Do not expose the internal revision instructions or workflow metadata in the deliverable.` },
         ], signal);
         generationMode = "configured-provider";
         modelCalls = 1;
@@ -115,10 +110,10 @@ export const writerAgent: AtlasAgent = {
         }
       } catch (error) {
         if (!(error instanceof Error) || !/ATLAS_LLM_BASE_URL|ATLAS_LLM_API_KEY|ATLAS_LLM_MODEL/.test(error.message)) throw error;
-        content = buildZeroCostDraft(brief, research.text, analysis, deliverableType, tone, previousContent, revisionInstructions);
+        content = buildZeroCostDraft(brief, research.text, analysis, deliverableType, tone);
       }
     } else {
-      content = buildZeroCostDraft(brief, research.text, analysis, deliverableType, tone, previousContent, revisionInstructions);
+      content = buildZeroCostDraft(brief, research.text, analysis, deliverableType, tone);
     }
 
     task.result = {
