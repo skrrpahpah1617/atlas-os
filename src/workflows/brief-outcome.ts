@@ -25,26 +25,16 @@ async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<At
   return completed;
 }
 
-interface ResearchRequirement {
-  minimum: number;
-  independent: boolean;
-}
+interface ResearchRequirement { minimum: number; independent: boolean; }
 
 function requiredResearchSources(brief: AtlasProjectBrief): ResearchRequirement {
   const text = [...brief.requirements, ...brief.successCriteria].join(" ");
   const matches = [...text.matchAll(/at\s+least\s+(\d+)\s+(?:(independent|distinct|separate)\s+)?(?:(?:public|primary|credible)\s+)?(?:sources?|references?)/gi)];
-  return {
-    minimum: matches.reduce((minimum, match) => Math.max(minimum, Number(match[1])), 1),
-    independent: matches.some((match) => Boolean(match[2])),
-  };
+  return { minimum: matches.reduce((minimum, match) => Math.max(minimum, Number(match[1])), 1), independent: matches.some((match) => Boolean(match[2])) };
 }
 
 function sourceOrigin(url: string): string {
-  try {
-    return new URL(url).origin.toLowerCase();
-  } catch {
-    return url.trim().toLowerCase();
-  }
+  try { return new URL(url).origin.toLowerCase(); } catch { return url.trim().toLowerCase(); }
 }
 
 function assertResearchSufficiency(brief: AtlasProjectBrief, research: AtlasTask): void {
@@ -69,14 +59,7 @@ function qualityReport(brief: AtlasProjectBrief, writer: AtlasTask, research: At
 }
 
 function applyCustomerReview(quality: DeliverableQualityReport, customerReview: CustomerReviewReport): DeliverableQualityReport {
-  return {
-    ...quality,
-    passed: quality.passed && customerReview.passed,
-    blockers: [...quality.blockers, ...customerReview.blockers.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))],
-    warnings: [...quality.warnings, ...customerReview.warnings.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))],
-    revisionInstructions: [...new Set([...quality.revisionInstructions, ...customerReview.revisionInstructions])],
-    adversarialReview: customerReview,
-  };
+  return { ...quality, passed: quality.passed && customerReview.passed, blockers: [...quality.blockers, ...customerReview.blockers.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))], warnings: [...quality.warnings, ...customerReview.warnings.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))], revisionInstructions: [...new Set([...quality.revisionInstructions, ...customerReview.revisionInstructions])], adversarialReview: customerReview };
 }
 
 function runCustomerReview(brief: AtlasProjectBrief, writer: AtlasTask, research: AtlasTask, analysis: AtlasTask, revisionAttempt: number): CustomerReviewReport {
@@ -92,11 +75,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
   const validation = validateProjectBrief(input);
   if (!validation.valid || !validation.brief) throw new Error(`Invalid project brief: ${validation.errors.join("; ")}`);
   const brief: AtlasProjectBrief = validation.brief;
-  const mission = atlas.createMission(brief.projectName, brief.objective, {
-    constraints: brief.constraints,
-    successCriteria: ["research verified", "analysis verified", "client deliverable produced", "customer quality verified", "delivery artifact produced"],
-    priority: "medium",
-  });
+  const mission = atlas.createMission(brief.projectName, brief.objective, { constraints: brief.constraints, successCriteria: [...brief.successCriteria, "research verified", "analysis verified", "client deliverable produced", "customer quality verified", "delivery artifact produced"], priority: "medium" });
   atlas.updateMissionStatus(mission.id, "running");
 
   try {
@@ -117,13 +96,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     atlas.emit("mission.quality_gate", { missionId: mission.id, taskId: completedWriter.id, passed: quality.passed, blockers: quality.blockers, warnings: quality.warnings, revisionAttempt: quality.revisionAttempt, adversarialReview: customerReview });
 
     for (let revisionAttempt = 1; !quality.passed && revisionAttempt <= MAX_REVISION_ATTEMPTS; revisionAttempt += 1) {
-      writerTask = atlas.createTask(`Revise deliverable: ${brief.projectName} (attempt ${revisionAttempt})`, `Revise the deliverable using the independent customer-review and quality findings: ${quality.revisionInstructions.join("; ")}`, "high", {
-        missionId: mission.id,
-        kind: "content-generation",
-        assignedAgent: "writer",
-        input: { brief, research: writerResearch, analysis: completedAnalysis.result, tone: brief.tone, deliverableType: brief.deliverableType, previousContent: completedWriter.result?.content, revisionInstructions: quality.revisionInstructions, revisionAttempt, qualityReviewPending: true },
-        maxAttempts: 1,
-      });
+      writerTask = atlas.createTask(`Revise deliverable: ${brief.projectName} (attempt ${revisionAttempt})`, `Revise the deliverable using the independent customer-review and quality findings: ${quality.revisionInstructions.join("; ")}`, "high", { missionId: mission.id, kind: "content-generation", assignedAgent: "writer", input: { brief, research: writerResearch, analysis: completedAnalysis.result, tone: brief.tone, deliverableType: brief.deliverableType, previousContent: completedWriter.result?.content, revisionInstructions: quality.revisionInstructions, revisionAttempt, qualityReviewPending: true }, maxAttempts: 1 });
       completedWriter = await executeCreatedTask(atlas, writerTask);
       quality = qualityReport(brief, completedWriter, completedResearch, completedAnalysis, revisionAttempt);
       customerReview = runCustomerReview(brief, completedWriter, completedResearch, completedAnalysis, revisionAttempt);
@@ -132,11 +105,10 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     }
 
     if (!quality.passed) throw new Error(`Delivery blocked by customer quality gate after ${quality.revisionAttempt} revision attempt(s): ${quality.blockers.map((item) => item.message).join(" | ")}`);
-
     const deliverable = completedWriter.result?.content;
     if (typeof deliverable !== "string" || deliverable.trim().length < 100) throw new Error("Writer stage did not produce a usable deliverable");
 
-    const deliveryTask = atlas.createTask(`Package deliverable: ${brief.projectName}`, "Create a delivery-ready artifact only after customer quality verification and adversarial customer review.", "high", { missionId: mission.id, kind: "delivery", assignedAgent: "operator", input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable, qualityGate: quality }, maxAttempts: 1 });
+    const deliveryTask = atlas.createTask(`Package deliverable: ${brief.projectName}`, "Create a delivery-ready artifact only after customer quality verification and adversarial customer review.", "high", { missionId: mission.id, kind: "delivery", assignedAgent: "operator", input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable, qualityGate: quality, successCriteria: brief.successCriteria }, maxAttempts: 1 });
     const completedDelivery = await executeCreatedTask(atlas, deliveryTask);
     const artifact = completedDelivery.result?.artifact;
     if (!artifact || typeof artifact !== "object") throw new Error("Delivery stage did not produce an artifact");

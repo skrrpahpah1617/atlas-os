@@ -20,8 +20,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
   };
 
   try {
-    const atlas = new AtlasCore();
-    await assert.rejects(() => runBriefOutcomeWorkflow({ projectName: "", objective: "", deliverableType: "report", requirements: [], constraints: [], successCriteria: ["done"], referenceUrls: [] }, atlas), /Invalid project brief:/);
+    await assert.rejects(() => runBriefOutcomeWorkflow({ projectName: "", objective: "", deliverableType: "report", requirements: [], constraints: [], successCriteria: ["done"], referenceUrls: [] }, new AtlasCore()), /Invalid project brief:/);
 
     const brief = {
       projectName: "Outcome Workflow Test",
@@ -35,7 +34,14 @@ async function runOutcomeWorkflowTests(): Promise<void> {
       referenceUrls: [],
     };
 
+    const atlas = new AtlasCore();
     const result = await runBriefOutcomeWorkflow(brief, atlas);
+    const mission = atlas.getState().missions?.find((item) => item.id === result.missionId);
+    assert.ok(mission);
+    const missionSuccessCriteria = Array.isArray(mission?.successCriteria) ? mission.successCriteria : [];
+    const deliverySuccessCriteria = Array.isArray(result.deliveryTask.result?.successCriteriaMet) ? result.deliveryTask.result.successCriteriaMet : [];
+    assert.equal(missionSuccessCriteria.includes("Report is evidence-backed"), true);
+    assert.equal(deliverySuccessCriteria.includes("Report is evidence-backed"), true);
     assert.equal(result.writerTask.result?.generationMode, "zero-cost-deterministic");
     assert.equal(result.writerTask.result?.resourceUsage && typeof result.writerTask.result.resourceUsage === "object" ? (result.writerTask.result.resourceUsage as { modelCalls?: number }).modelCalls : undefined, 0);
     assert.equal(result.qualityGate.passed, true);
@@ -44,12 +50,12 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     assert.equal(result.deliveryTask.status, "completed");
     assert.equal(result.deliveryTask.result?.agent, "operator");
     assert.equal(atlas.getState().events.some((event) => event.type === "mission.quality_gate" && event.payload?.missionId === result.missionId), true);
-    assert.equal(atlas.getState().missions?.find((mission) => mission.id === result.missionId)?.status, "completed");
+    assert.equal(mission?.status, "completed");
 
     failSearch = true;
     const failedProjectName = "Outcome Workflow Failure Test";
     await assert.rejects(() => runBriefOutcomeWorkflow({ ...brief, projectName: failedProjectName }, atlas), /Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|All web search providers failed/);
-    assert.equal(atlas.getState().missions?.find((mission) => mission.title === failedProjectName)?.status, "failed");
+    assert.equal(atlas.getState().missions?.find((item) => item.title === failedProjectName)?.status, "failed");
 
     console.log("ATLAS brief outcome workflow tests passed");
   } finally {
