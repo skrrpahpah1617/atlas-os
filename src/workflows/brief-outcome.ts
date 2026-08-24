@@ -94,7 +94,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
   const brief: AtlasProjectBrief = validation.brief;
   const mission = atlas.createMission(brief.projectName, brief.objective, {
     constraints: brief.constraints,
-    successCriteria: ["research verified", "analysis verified", "client deliverable produced", "customer quality verified", "delivery artifact produced"],
+    successCriteria: [...brief.successCriteria, "research verified", "analysis verified", "client deliverable produced", "customer quality verified", "delivery artifact produced"],
     priority: "medium",
   });
   atlas.updateMissionStatus(mission.id, "running");
