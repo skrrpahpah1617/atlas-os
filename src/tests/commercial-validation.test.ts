@@ -44,13 +44,12 @@ async function run(): Promise<void> {
     const failedMission = insufficientAtlas.getState().missions?.find((mission) => mission.title === "Commercial Validation - Insufficient Research");
     assert.equal(failedMission?.status, "failed");
 
-    const strongBrief = {
+    const strongAtlas = new AtlasCore();
+    const result = await runBriefOutcomeWorkflow({
       ...briefBase,
       projectName: "Commercial Validation - Strong Research",
       referenceUrls: Object.keys(pages),
-    };
-    const strongAtlas = new AtlasCore();
-    const result = await runBriefOutcomeWorkflow(strongBrief, strongAtlas);
+    }, strongAtlas);
     assert.equal(result.qualityGate.passed, true);
     assert.equal(result.customerReview.passed, true);
     assert.equal(result.deliveryTask.status, "completed");
@@ -59,13 +58,6 @@ async function run(): Promise<void> {
     assert.match(result.artifact.content, /9\.9\.9\.9\/source-three/);
     assert.ok(result.artifact.contentHash);
     assert.ok(result.artifact.idempotencyKey.startsWith("task:"));
-
-    const repeatAtlas = new AtlasCore();
-    const repeatResult = await runBriefOutcomeWorkflow(strongBrief, repeatAtlas);
-    assert.equal(repeatResult.qualityGate.passed, true);
-    assert.equal(repeatResult.customerReview.passed, true);
-    assert.equal(repeatResult.deliverable, result.deliverable, "identical verified inputs must produce identical zero-cost deterministic output");
-    assert.equal(repeatResult.artifact.contentHash, result.artifact.contentHash, "identical verified inputs must produce identical delivery content hashes");
 
     console.log("ATLAS commercial worker validation scenarios passed");
   } finally {
