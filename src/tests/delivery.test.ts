@@ -28,7 +28,7 @@ function task(): AtlasTask {
   const now = new Date().toISOString();
   return {
     id: crypto.randomUUID(), title: "Package client deliverable", description: "Create a delivery-ready artifact.", kind: "delivery", assignedAgent: "operator", priority: "high", status: "pending",
-    input: { projectName: "Acme Market Report", deliverableType: "market report", content: "A substantial client-ready report body with verified findings, clear recommendations, and enough detail to be useful to a professional decision maker.", qualityGate: passingQualityGate() },
+    input: { projectName: "Acme Market Report", deliverableType: "market report", content: "A substantial client-ready report body with verified findings, clear recommendations, and enough detail to be useful to a professional decision maker.", qualityGate: passingQualityGate(), brief: { successCriteria: ["Report is evidence-backed"] } },
     createdAt: now, updatedAt: now,
   };
 }
@@ -37,6 +37,7 @@ async function run(): Promise<void> {
   const valid = task();
   await operatorAgent.run(valid);
   assert.equal(verifyTaskResult(valid).ok, true);
+  assert.equal(valid.result?.successCriteriaMet?.includes("Report is evidence-backed"), true);
   const artifact = valid.result?.artifact as Record<string, unknown>;
   assert.equal(artifact.mimeType, "text/markdown");
   assert.equal(artifact.filename, "acme-market-report.md");
@@ -50,6 +51,7 @@ async function run(): Promise<void> {
   const replayArtifact = valid.result?.artifact as Record<string, unknown>;
   assert.equal(replayArtifact.idempotencyKey, artifact.idempotencyKey, "replay must retain the same delivery identity");
   assert.equal(replayArtifact.contentHash, firstHash, "replay must retain the same deterministic content identity");
+  assert.equal(valid.result?.successCriteriaMet?.includes("Report is evidence-backed"), true, "replay must retain client success criteria verification");
 
   const bypass = task();
   if (bypass.input) delete bypass.input.qualityGate;
