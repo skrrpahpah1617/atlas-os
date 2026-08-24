@@ -38,8 +38,10 @@ async function runOutcomeWorkflowTests(): Promise<void> {
     const result = await runBriefOutcomeWorkflow(brief, atlas);
     const mission = atlas.getState().missions?.find((item) => item.id === result.missionId);
     assert.ok(mission);
-    assert.equal(mission?.successCriteria.includes("Report is evidence-backed"), true);
-    assert.equal(result.deliveryTask.result?.successCriteriaMet?.includes("Report is evidence-backed"), true);
+    const missionSuccessCriteria = Array.isArray(mission?.successCriteria) ? mission.successCriteria : [];
+    const deliverySuccessCriteria = Array.isArray(result.deliveryTask.result?.successCriteriaMet) ? result.deliveryTask.result.successCriteriaMet : [];
+    assert.equal(missionSuccessCriteria.includes("Report is evidence-backed"), true);
+    assert.equal(deliverySuccessCriteria.includes("Report is evidence-backed"), true);
     assert.equal(result.writerTask.result?.generationMode, "zero-cost-deterministic");
     assert.equal(result.writerTask.result?.resourceUsage && typeof result.writerTask.result.resourceUsage === "object" ? (result.writerTask.result.resourceUsage as { modelCalls?: number }).modelCalls : undefined, 0);
     assert.equal(result.qualityGate.passed, true);
