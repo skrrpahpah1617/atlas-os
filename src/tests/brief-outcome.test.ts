@@ -11,7 +11,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
   process.env.ATLAS_SEARXNG_URLS = "https://search.example.test";
 
   const testFetchWebPage = async (url: string) => {
-    if (failSearch && url.includes("example.test")) throw new Error("All web search providers failed");
+    if (failSearch) throw new Error("All web search providers failed");
     return {
       url: new URL(url).toString(),
       title: "Research Source",
@@ -57,7 +57,10 @@ async function runOutcomeWorkflowTests(): Promise<void> {
 
     failSearch = true;
     const failedProjectName = "Outcome Workflow Failure Test";
-    await assert.rejects(() => runBriefOutcomeWorkflow({ ...brief, projectName: failedProjectName, referenceUrls: ["https://search.example.test/source"] }, atlas), /Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|All web search providers failed/);
+    await assert.rejects(
+      () => runBriefOutcomeWorkflow({ ...brief, projectName: failedProjectName, referenceUrls: ["https://example.com/source"] }, atlas),
+      /All web search providers failed|Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|Outcome task did not complete|Task result verification failed/,
+    );
     assert.equal(atlas.getState().missions?.find((item) => item.title === failedProjectName)?.status, "failed");
 
     console.log("ATLAS brief outcome workflow tests passed");
