@@ -139,8 +139,7 @@ async function runCoreTests(): Promise<void> {
     const execution = assert.rejects(stubbornEngine.execute(stubbornTask), /timed out after 10ms.*cancellation was not confirmed/, "an uncooperative agent must still time out and report unconfirmed cancellation");
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.ok(staleTaskReference, "the stubborn agent should receive an execution task snapshot");
-    const timeoutError = await execution;
-    assert.ok(timeoutError instanceof Error, "uncooperative execution should reject with an error");
+    await execution;
     assert.equal(stubbornTask.status, "failed", "an operation that ignores cancellation must not be automatically retried while the original operation may still be active");
     assert.equal(stubbornTask.maxAttempts, 1, "unconfirmed cancellation must exhaust retries to prevent duplicate execution");
     assert.equal(stubbornTask.result, undefined, "a stale agent completion must not mutate authoritative task state");
