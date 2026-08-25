@@ -10,6 +10,8 @@ import { verifyTaskResult } from "../core/verifier";
 
 export interface BriefOutcomeResult { missionId: string; researchTask: AtlasTask; analysisTask: AtlasTask; writerTask: AtlasTask; deliveryTask: AtlasTask; deliverable: string; artifact: DeliveryArtifact; qualityGate: DeliverableQualityReport; customerReview: CustomerReviewReport; }
 
+export interface BriefOutcomeOptions { researchAgentId?: string; }
+
 const MAX_REVISION_ATTEMPTS = 2;
 
 async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<AtlasTask> {
@@ -71,7 +73,7 @@ function runCustomerReview(brief: AtlasProjectBrief, writer: AtlasTask, research
   return reviewAsCustomer({ brief, content, evidence, analysis: analysisPackage, revisionAttempt });
 }
 
-export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore = new AtlasCore()): Promise<BriefOutcomeResult> {
+export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore = new AtlasCore(), options: BriefOutcomeOptions = {}): Promise<BriefOutcomeResult> {
   const validation = validateProjectBrief(input);
   if (!validation.valid || !validation.brief) throw new Error(`Invalid project brief: ${validation.errors.join("; ")}`);
   const brief: AtlasProjectBrief = validation.brief;
@@ -79,7 +81,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
   atlas.updateMissionStatus(mission.id, "running");
 
   try {
-    const researchTask = atlas.createTask(`Research brief: ${brief.projectName}`, `Collect evidence required to complete the project brief: ${brief.objective}`, "high", { missionId: mission.id, kind: "research", assignedAgent: "researcher", input: { brief }, maxAttempts: 1 });
+    const researchTask = atlas.createTask(`Research brief: ${brief.projectName}`, `Collect evidence required to complete the project brief: ${brief.objective}`, "high", { missionId: mission.id, kind: "research", assignedAgent: options.researchAgentId ?? "researcher", input: { brief }, maxAttempts: 1 });
     const completedResearch = await executeCreatedTask(atlas, researchTask);
     if (!completedResearch.result || Number(completedResearch.result.evidenceAdded ?? 0) < 1) throw new Error("Research stage did not produce verified evidence");
     assertResearchSufficiency(brief, completedResearch);
