@@ -57,7 +57,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
 
     failSearch = true;
     const failedProjectName = "Outcome Workflow Failure Test";
-    await assert.rejects(() => runBriefOutcomeWorkflow({ ...brief, projectName: failedProjectName, referenceUrls: [] }, atlas), /Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|All web search providers failed/);
+    await assert.rejects(() => runBriefOutcomeWorkflow({ ...brief, projectName: failedProjectName, referenceUrls: ["https://search.example.test/source"] }, atlas), /Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|All web search providers failed/);
     assert.equal(atlas.getState().missions?.find((item) => item.title === failedProjectName)?.status, "failed");
 
     console.log("ATLAS brief outcome workflow tests passed");
