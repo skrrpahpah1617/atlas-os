@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { AtlasCore } from "../core/atlas";
 import { agentRegistry } from "../agents";
-import { createResearchAgent, researchAgent } from "../agents/research";
+import { createResearchAgent } from "../agents/research";
 import { runBriefOutcomeWorkflow } from "../workflows/brief-outcome";
 
 const brief = {
@@ -22,11 +22,10 @@ const testFetchWebPage = async (url: string) => ({
   text: "Competitor pricing starts at $100 per month.",
 });
 
-const testResearchAgent = createResearchAgent(testFetchWebPage);
-agentRegistry.unregister(researchAgent.id);
+const testResearchAgent = { ...createResearchAgent(testFetchWebPage), id: "researcher-test" };
 agentRegistry.register(testResearchAgent);
 
-runBriefOutcomeWorkflow(brief, new AtlasCore())
+runBriefOutcomeWorkflow(brief, new AtlasCore(), { researchAgentId: testResearchAgent.id })
   .then(() => {
     throw new Error("Expected insufficient research to block before analysis and delivery");
   })
@@ -36,5 +35,4 @@ runBriefOutcomeWorkflow(brief, new AtlasCore())
   })
   .finally(() => {
     agentRegistry.unregister(testResearchAgent.id);
-    agentRegistry.register(researchAgent);
   });
