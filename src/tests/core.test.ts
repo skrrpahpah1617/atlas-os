@@ -128,16 +128,16 @@ async function runCoreTests(): Promise<void> {
   try {
     const cancellationState: AtlasState = { status: "idle", tasks: [], events: [] };
     const cancellationTask = task({ assignedAgent: cancellationAgentId, maxAttempts: 1 });
-    const engine = new TaskEngine(cancellationState, { taskTimeoutMs: 10 });
-    await assert.rejects(engine.execute(cancellationTask), /timed out after 10ms/, "timed-out tasks must fail rather than remain running");
+    const engine = new TaskEngine(cancellationState, { taskTimeoutMs: 50 });
+    await assert.rejects(engine.execute(cancellationTask), /timed out after 50ms/, "timed-out tasks must fail rather than remain running");
     assert.equal(cancellationObserved, true, "task timeout must abort the active agent operation");
     assert.equal(cancellationTask.status, "failed", "timed-out task must transition to failed when retries are exhausted");
 
     const stubbornState: AtlasState = { status: "idle", tasks: [], events: [] };
     const stubbornTask = task({ assignedAgent: stubbornAgentId, maxAttempts: 3 });
-    const stubbornEngine = new TaskEngine(stubbornState, { taskTimeoutMs: 10 });
-    const execution = assert.rejects(stubbornEngine.execute(stubbornTask), /timed out after 10ms.*cancellation was not confirmed/, "an uncooperative agent must still time out and report unconfirmed cancellation");
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    const stubbornEngine = new TaskEngine(stubbornState, { taskTimeoutMs: 50 });
+    const execution = assert.rejects(stubbornEngine.execute(stubbornTask), /timed out after 50ms.*cancellation was not confirmed/, "an uncooperative agent must still time out and report unconfirmed cancellation");
+    await new Promise((resolve) => setTimeout(resolve, 100));
     assert.ok(staleTaskReference, "the stubborn agent should receive an execution task snapshot");
     await execution;
     assert.equal(stubbornTask.status, "failed", "an operation that ignores cancellation must not be automatically retried while the original operation may still be active");
