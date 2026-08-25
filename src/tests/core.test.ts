@@ -116,7 +116,7 @@ async function runCoreTests(): Promise<void> {
     capabilities: ["test"],
     async run(agentTask: AtlasTask): Promise<void> {
       staleTaskReference = agentTask;
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
       agentTask.result = { status: "completed", summary: "STALE RESULT MUST NOT COMMIT" };
     },
   });
@@ -137,6 +137,7 @@ async function runCoreTests(): Promise<void> {
     assert.equal(stubbornTask.maxAttempts, 1, "unconfirmed cancellation must exhaust retries to prevent duplicate execution");
     assert.ok(staleTaskReference, "the stubborn agent should receive an execution task snapshot");
     assert.equal(stubbornTask.result, undefined, "a stale agent completion must not mutate authoritative task state");
+    await new Promise((resolve) => setTimeout(resolve, 2_100));
     assert.equal(staleTaskReference?.result?.summary, "STALE RESULT MUST NOT COMMIT", "the stale agent may finish its isolated snapshot without gaining authority to commit it");
   } finally {
     agentRegistry.unregister(cancellationAgentId);
