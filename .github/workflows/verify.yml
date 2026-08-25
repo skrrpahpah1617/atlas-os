@@ -42,3 +42,5 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+# CI verification trigger: keep workflow logic unchanged while validating the current PR head.
