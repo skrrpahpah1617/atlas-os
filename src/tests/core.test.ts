@@ -109,6 +109,9 @@ async function runCoreTests(): Promise<void> {
 
   const stubbornAgentId = "test-stubborn-timeout-agent" as AtlasAgentId;
   let staleTaskReference: AtlasTask | undefined;
+  let releaseStubbornAgent: (() => void) | undefined;
+  let stubbornAgentFinished: (() => void) | undefined;
+  const stubbornAgentDone = new Promise<void>((resolve) => { stubbornAgentFinished = resolve; });
   agentRegistry.register({
     id: stubbornAgentId,
     name: "Stubborn Timeout Test Agent",
@@ -116,8 +119,9 @@ async function runCoreTests(): Promise<void> {
     capabilities: ["test"],
     async run(agentTask: AtlasTask): Promise<void> {
       staleTaskReference = agentTask;
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await new Promise<void>((resolve) => { releaseStubbornAgent = resolve; });
       agentTask.result = { status: "completed", summary: "STALE RESULT MUST NOT COMMIT" };
+      stubbornAgentFinished?.();
     },
   });
 
@@ -132,14 +136,20 @@ async function runCoreTests(): Promise<void> {
     const stubbornState: AtlasState = { status: "idle", tasks: [], events: [] };
     const stubbornTask = task({ assignedAgent: stubbornAgentId, maxAttempts: 3 });
     const stubbornEngine = new TaskEngine(stubbornState, { taskTimeoutMs: 10 });
-    await assert.rejects(stubbornEngine.execute(stubbornTask), /timed out after 10ms.*cancellation was not confirmed/, "an uncooperative agent must still time out and report unconfirmed cancellation");
+    const execution = assert.rejects(stubbornEngine.execute(stubbornTask), /timed out after 10ms.*cancellation was not confirmed/, "an uncooperative agent must still time out and report unconfirmed cancellation");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(staleTaskReference, "the stubborn agent should receive an execution task snapshot");
+    const timeoutError = await execution;
+    assert.ok(timeoutError instanceof Error, "uncooperative execution should reject with an error");
     assert.equal(stubbornTask.status, "failed", "an operation that ignores cancellation must not be automatically retried while the original operation may still be active");
     assert.equal(stubbornTask.maxAttempts, 1, "unconfirmed cancellation must exhaust retries to prevent duplicate execution");
-    assert.ok(staleTaskReference, "the stubborn agent should receive an execution task snapshot");
     assert.equal(stubbornTask.result, undefined, "a stale agent completion must not mutate authoritative task state");
-    await new Promise((resolve) => setTimeout(resolve, 2_100));
+    releaseStubbornAgent?.();
+    await stubbornAgentDone;
     assert.equal(staleTaskReference?.result?.summary, "STALE RESULT MUST NOT COMMIT", "the stale agent may finish its isolated snapshot without gaining authority to commit it");
   } finally {
+    releaseStubbornAgent?.();
+    await Promise.race([stubbornAgentDone, new Promise((resolve) => setTimeout(resolve, 100))]);
     agentRegistry.unregister(cancellationAgentId);
     agentRegistry.unregister(stubbornAgentId);
   }
