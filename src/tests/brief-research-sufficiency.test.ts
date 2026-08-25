@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { AtlasCore } from "../core/atlas";
+import { agentRegistry } from "../agents";
+import { createResearchAgent, researchAgent } from "../agents/research";
 import { runBriefOutcomeWorkflow } from "../workflows/brief-outcome";
 
 const brief = {
@@ -14,11 +16,15 @@ const brief = {
   referenceUrls: ["https://example.com/source-one"],
 };
 
-const originalFetch = globalThis.fetch;
-globalThis.fetch = async () => new Response("Competitor pricing starts at $100 per month.", {
-  status: 200,
-  headers: { "content-type": "text/html" },
+const testFetchWebPage = async (url: string) => ({
+  url: new URL(url).toString(),
+  title: "Research Source",
+  text: "Competitor pricing starts at $100 per month.",
 });
+
+const testResearchAgent = createResearchAgent(testFetchWebPage);
+agentRegistry.unregister(researchAgent.id);
+agentRegistry.register(testResearchAgent);
 
 runBriefOutcomeWorkflow(brief, new AtlasCore())
   .then(() => {
@@ -29,5 +35,6 @@ runBriefOutcomeWorkflow(brief, new AtlasCore())
     console.log("brief research sufficiency guard passed");
   })
   .finally(() => {
-    globalThis.fetch = originalFetch;
+    agentRegistry.unregister(testResearchAgent.id);
+    agentRegistry.register(researchAgent);
   });
