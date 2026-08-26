@@ -25,7 +25,7 @@ const testFetchWebPage = async (url: string) => ({
 const productionResearchAgent = agentRegistry.get("researcher");
 if (!productionResearchAgent) throw new Error("Production research agent is not registered");
 agentRegistry.unregister("researcher");
-const testResearchAgent = { ...createResearchAgent(testFetchWebPage), id: "researcher" };
+const testResearchAgent = { ...createResearchAgent(testFetchWebPage), id: "researcher" as const };
 agentRegistry.register(testResearchAgent);
 
 runBriefOutcomeWorkflow(brief, new AtlasCore(), { researchAgentId: testResearchAgent.id })
