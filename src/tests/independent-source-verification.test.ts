@@ -3,6 +3,7 @@ import { AtlasCore } from "../core/atlas";
 import { agentRegistry } from "../agents";
 import { createResearchAgent } from "../agents/research";
 import { runBriefOutcomeWorkflow } from "../workflows/brief-outcome";
+import type { WebPage } from "../tools/web/fetch";
 
 const brief = {
   projectName: "Independent Source Verification",
@@ -20,7 +21,7 @@ const brief = {
   ],
 };
 
-const testFetchWebPage = async (url: string) => ({
+const testFetchWebPage = async (url: string, _signal?: AbortSignal): Promise<WebPage> => ({
   url: new URL(url).toString(),
   title: "Research Source",
   text: "Competitor pricing source for independent-source verification.",
