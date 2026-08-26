@@ -21,14 +21,15 @@ const brief = {
   ],
 };
 
-const testFetchWebPage = async (url: string, _signal?: AbortSignal): Promise<WebPage> => ({
+const testFetchWebPage = async (url: string): Promise<WebPage> => ({
   url: new URL(url).toString(),
   title: "Research Source",
   text: "Competitor pricing source for independent-source verification.",
 });
 
-const productionResearchAgent = agentRegistry.get("researcher");
-if (!productionResearchAgent) throw new Error("Production research agent is not registered");
+const productionResearchAgent = agentRegistry.get("researcher") ?? (() => {
+  throw new Error("Production research agent is not registered");
+})();
 agentRegistry.unregister("researcher");
 const testResearchAgent = { ...createResearchAgent(testFetchWebPage), id: "researcher" as const };
 agentRegistry.register(testResearchAgent);
