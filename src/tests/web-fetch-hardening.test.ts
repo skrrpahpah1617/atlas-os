@@ -85,7 +85,7 @@ async function run(): Promise<void> {
   const pinnedPage = await fetchWebPage(
     "https://rebind.test/research?q=1",
     undefined,
-    fetch,
+    undefined,
     lookupImpl,
     requestImpl as never,
   );
@@ -119,7 +119,7 @@ async function run(): Promise<void> {
   };
 
   await assert.rejects(
-    () => fetchWebPage("http://rebind.test/", undefined, fetch, lookupImpl, redirectRequestImpl as never),
+    () => fetchWebPage("http://rebind.test/", undefined, undefined, lookupImpl, redirectRequestImpl as never),
     /private or loopback address/,
     "a redirect must be revalidated before a second connection is attempted",
   );
