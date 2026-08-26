@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { AtlasCore } from "../core/atlas";
+import { createResearchAgent } from "../agents/research";
+import { agentRegistry } from "../agents";
+import { fetchWebPage } from "../tools/web/fetch";
 import { runBriefOutcomeWorkflow } from "../workflows/brief-outcome";
 
 const briefBase = {
@@ -13,22 +16,22 @@ const briefBase = {
 };
 
 async function run(): Promise<void> {
-  const originalFetch = globalThis.fetch;
   const pages: Record<string, string> = {
     "https://1.1.1.1/source-one": "Competitor One pricing starts at $100 per month and offers workflow automation. Contact sales for a consultation.",
     "https://8.8.8.8/source-two": "Competitor Two pricing starts at $120 per month and offers workflow automation. Contact sales for a consultation.",
     "https://9.9.9.9/source-three": "Competitor Three pricing starts at $140 per month and offers workflow automation. Contact sales for a consultation.",
   };
+  const originalResearcher = agentRegistry.get("researcher");
+  if (!originalResearcher) throw new Error("Production researcher agent is not registered");
 
-  globalThis.fetch = async (input) => {
-    const url = String(input).split("?")[0];
+  const deterministicFetch: typeof fetchWebPage = async (url) => {
     const text = pages[url];
-    if (!text) return new Response("not found", { status: 404 });
-    return new Response(`<html><head><title>Commercial Source</title></head><body><p>${text}</p></body></html>`, {
-      status: 200,
-      headers: { "content-type": "text/html" },
-    });
+    if (!text) throw new Error(`Test page not found: ${url}`);
+    return { url, title: "Commercial Source", text };
   };
+
+  agentRegistry.unregister("researcher");
+  agentRegistry.register(createResearchAgent(deterministicFetch));
 
   try {
     const insufficientAtlas = new AtlasCore();
@@ -61,7 +64,8 @@ async function run(): Promise<void> {
 
     console.log("ATLAS commercial worker validation scenarios passed");
   } finally {
-    globalThis.fetch = originalFetch;
+    agentRegistry.unregister("researcher");
+    agentRegistry.register(originalResearcher);
   }
 }
 

@@ -93,13 +93,18 @@ export class TaskEngine {
       assertAgentCanExecuteTask(agent, task.kind, task);
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
+      const executionTask = structuredClone(task);
       const executionStartedAt = Date.now();
       const observed = await runWithResourceContext(async () => {
-        await this.withTimeout(agent.run(task, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
+        await this.withTimeout(agent.run(executionTask, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
         return getObservedResourceUsage();
       });
       const executionRuntimeMs = Math.max(0, Date.now() - executionStartedAt);
 
+      if (task.leaseToken && executionTask.leaseToken !== task.leaseToken) {
+        throw new Error(`Task execution result fencing token mismatch: ${task.id}`);
+      }
+      task.result = executionTask.result;
       recordTaskResourceUsage(task, executionRuntimeMs, observed);
       const mission = this.state.missions?.find((item) => item.id === task.missionId);
       const actualUsage = getBudgetUsage(this.state, task.missionId);

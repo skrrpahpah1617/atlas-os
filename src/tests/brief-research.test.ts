@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { researchAgent } from "../agents/research";
+import { createResearchAgent } from "../agents/research";
 import type { AtlasTask } from "../core/types";
 
 async function run(): Promise<void> {
@@ -26,17 +26,14 @@ async function run(): Promise<void> {
     updatedAt: new Date().toISOString(),
   };
 
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(
-    "<html><head><title>Example Source</title></head><body><h1>Services</h1><p>Contact us for a demo. Our workflow automation integrates with existing systems.</p></body></html>",
-    { status: 200, headers: { "content-type": "text/html" } },
-  );
+  const testFetchWebPage = async (url: string) => ({
+    url: new URL(url).toString(),
+    title: "Example Source",
+    text: "Services. Contact us for a demo. Our workflow automation integrates with existing systems. Pricing and plans are available.",
+  });
 
-  try {
-    await researchAgent.run(task);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const testResearchAgent = createResearchAgent(testFetchWebPage);
+  await testResearchAgent.run(task);
 
   assert.equal(task.result?.status, "completed");
   assert.equal(task.result?.researchType, "project-brief");
@@ -54,7 +51,7 @@ async function run(): Promise<void> {
   };
 
   await assert.rejects(
-    () => researchAgent.run(invalidTask),
+    () => testResearchAgent.run(invalidTask),
     /prospectId or a validated input\.brief/,
     "invalid briefs must not enter the brief-research path",
   );

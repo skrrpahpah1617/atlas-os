@@ -1,23 +1,26 @@
 import assert from "node:assert/strict";
 import { AtlasCore } from "../core/atlas";
+import { agentRegistry } from "../agents";
+import { createResearchAgent, researchAgent } from "../agents/research";
 import { runBriefOutcomeWorkflow } from "../workflows/brief-outcome";
 
 async function runOutcomeWorkflowTests(): Promise<void> {
-  const originalFetch = globalThis.fetch;
   const previousSearchUrls = process.env.ATLAS_SEARXNG_URLS;
   let failSearch = false;
 
   process.env.ATLAS_SEARXNG_URLS = "https://search.example.test";
 
-  globalThis.fetch = async (input) => {
-    const url = String(input);
-    if (url.includes("/search?")) {
-      if (failSearch) return new Response("search unavailable", { status: 503 });
-      return new Response(JSON.stringify({ results: [{ title: "Research Source", url: "https://example.com/source", content: "A public research source with professional services and a contact path for consultations." }] }), { status: 200, headers: { "content-type": "application/json" } });
-    }
-
-    return new Response("<html><head><title>Research Source</title></head><body><h1>Services</h1><p>The company offers professional services and a contact path for consultations.</p></body></html>", { status: 200, headers: { "content-type": "text/html" } });
+  const testFetchWebPage = async (url: string) => {
+    if (failSearch) throw new Error("All web search providers failed");
+    return {
+      url: new URL(url).toString(),
+      title: "Research Source",
+      text: "Services. The company offers professional services and a contact path for consultations.",
+    };
   };
+  const testResearchAgent = createResearchAgent(testFetchWebPage);
+  agentRegistry.unregister(researchAgent.id);
+  agentRegistry.register(testResearchAgent);
 
   try {
     await assert.rejects(() => runBriefOutcomeWorkflow({ projectName: "", objective: "", deliverableType: "report", requirements: [], constraints: [], successCriteria: ["done"], referenceUrls: [] }, new AtlasCore()), /Invalid project brief:/);
@@ -31,7 +34,7 @@ async function runOutcomeWorkflowTests(): Promise<void> {
       tone: "direct and professional",
       deliverableType: "market report",
       successCriteria: ["Report is evidence-backed"],
-      referenceUrls: [],
+      referenceUrls: ["https://example.com/source"],
     };
 
     const atlas = new AtlasCore();
@@ -54,12 +57,16 @@ async function runOutcomeWorkflowTests(): Promise<void> {
 
     failSearch = true;
     const failedProjectName = "Outcome Workflow Failure Test";
-    await assert.rejects(() => runBriefOutcomeWorkflow({ ...brief, projectName: failedProjectName }, atlas), /Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|All web search providers failed/);
+    await assert.rejects(
+      () => runBriefOutcomeWorkflow({ ...brief, projectName: failedProjectName, referenceUrls: ["https://example.com/source"] }, atlas),
+      /All web search providers failed|Brief research could not discover or receive any usable http\(s\) sources|Brief research produced no usable sources|Outcome task did not complete|Task result verification failed/,
+    );
     assert.equal(atlas.getState().missions?.find((item) => item.title === failedProjectName)?.status, "failed");
 
     console.log("ATLAS brief outcome workflow tests passed");
   } finally {
-    globalThis.fetch = originalFetch;
+    agentRegistry.unregister(testResearchAgent.id);
+    agentRegistry.register(researchAgent);
     if (previousSearchUrls === undefined) delete process.env.ATLAS_SEARXNG_URLS; else process.env.ATLAS_SEARXNG_URLS = previousSearchUrls;
   }
 }

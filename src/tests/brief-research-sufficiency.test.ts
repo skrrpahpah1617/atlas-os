@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { AtlasCore } from "../core/atlas";
+import { agentRegistry } from "../agents";
+import { createResearchAgent } from "../agents/research";
 import { runBriefOutcomeWorkflow } from "../workflows/brief-outcome";
 
 const brief = {
@@ -14,13 +16,19 @@ const brief = {
   referenceUrls: ["https://example.com/source-one"],
 };
 
-const originalFetch = globalThis.fetch;
-globalThis.fetch = async () => new Response("Competitor pricing starts at $100 per month.", {
-  status: 200,
-  headers: { "content-type": "text/html" },
+const testFetchWebPage = async (url: string) => ({
+  url: new URL(url).toString(),
+  title: "Research Source",
+  text: "Competitor pricing starts at $100 per month.",
 });
 
-runBriefOutcomeWorkflow(brief, new AtlasCore())
+const productionResearchAgent = agentRegistry.get("researcher");
+if (!productionResearchAgent) throw new Error("Production research agent is not registered");
+agentRegistry.unregister("researcher");
+const testResearchAgent = { ...createResearchAgent(testFetchWebPage), id: "researcher" as const };
+agentRegistry.register(testResearchAgent);
+
+runBriefOutcomeWorkflow(brief, new AtlasCore(), { researchAgentId: testResearchAgent.id })
   .then(() => {
     throw new Error("Expected insufficient research to block before analysis and delivery");
   })
@@ -29,5 +37,6 @@ runBriefOutcomeWorkflow(brief, new AtlasCore())
     console.log("brief research sufficiency guard passed");
   })
   .finally(() => {
-    globalThis.fetch = originalFetch;
+    agentRegistry.unregister("researcher");
+    agentRegistry.register(productionResearchAgent);
   });
