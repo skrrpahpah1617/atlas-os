@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { runQualifiedClientIntake } from "../workflows/client-intake";
 import { AtlasCore } from "../core/atlas";
 import { saveProspect, clearProspects } from "../prospects/store";
+import { agentRegistry } from "../agents";
+import { createResearchAgent } from "../agents/research";
 
 async function run(): Promise<void> {
   const prospectId = crypto.randomUUID();
@@ -9,6 +11,8 @@ async function run(): Promise<void> {
   const previousApiKey = process.env.ATLAS_LLM_API_KEY;
   const previousModel = process.env.ATLAS_LLM_MODEL;
   const originalFetch = globalThis.fetch;
+  const productionResearchAgent = agentRegistry.get("researcher");
+  if (!productionResearchAgent) throw new Error("Production research agent is not registered");
 
   clearProspects();
   saveProspect({
@@ -39,6 +43,14 @@ async function run(): Promise<void> {
     return new Response("Research page with services, pricing, contact, and automation information.", { status: 200, headers: { "content-type": "text/html" } });
   }) as typeof fetch;
 
+  const testResearchAgent = { ...createResearchAgent(async (url) => ({
+    url: new URL(url).toString(),
+    title: "Northstar Test Source",
+    text: "Research page with services, pricing, contact, and automation information.",
+  })), id: "researcher" as const };
+  agentRegistry.unregister("researcher");
+  agentRegistry.register(testResearchAgent);
+
   try {
     const atlas = new AtlasCore();
     const result = await runQualifiedClientIntake(prospectId, {
@@ -51,7 +63,7 @@ async function run(): Promise<void> {
       deliverableType: "market report",
       successCriteria: ["Evidence-backed", "Actionable"],
       referenceUrls: ["https://example.com/article"],
-    }, atlas);
+    }, atlas, { researchAgentId: testResearchAgent.id });
 
     const mission = atlas.getState().missions?.find((item) => item.id === result.missionId);
     assert.equal(result.prospectId, prospectId);
@@ -75,6 +87,8 @@ async function run(): Promise<void> {
 
     console.log("ATLAS qualified client intake tests passed");
   } finally {
+    agentRegistry.unregister("researcher");
+    agentRegistry.register(productionResearchAgent);
     globalThis.fetch = originalFetch;
     if (previousBaseUrl === undefined) delete process.env.ATLAS_LLM_BASE_URL; else process.env.ATLAS_LLM_BASE_URL = previousBaseUrl;
     if (previousApiKey === undefined) delete process.env.ATLAS_LLM_API_KEY; else process.env.ATLAS_LLM_API_KEY = previousApiKey;
