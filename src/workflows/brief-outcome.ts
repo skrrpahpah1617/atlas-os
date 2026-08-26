@@ -1,7 +1,7 @@
 import type { AtlasProjectBrief } from "../core/brief";
 import { validateProjectBrief } from "../core/brief";
 import { AtlasCore } from "../core/atlas";
-import type { AtlasTask } from "../core/types";
+import type { AtlasTask, AtlasAgentId } from "../core/types";
 import type { DeliveryArtifact } from "../core/delivery";
 import { evaluateDeliverable, type DeliverableQualityReport } from "../core/quality-gate";
 import { reviewAsCustomer, type CustomerReviewReport } from "../core/customer-review";
@@ -10,7 +10,7 @@ import { verifyTaskResult } from "../core/verifier";
 
 export interface BriefOutcomeResult { missionId: string; researchTask: AtlasTask; analysisTask: AtlasTask; writerTask: AtlasTask; deliveryTask: AtlasTask; deliverable: string; artifact: DeliveryArtifact; qualityGate: DeliverableQualityReport; customerReview: CustomerReviewReport; }
 
-export interface BriefOutcomeOptions { researchAgentId?: string; }
+export interface BriefOutcomeOptions { researchAgentId?: AtlasAgentId; }
 
 const MAX_REVISION_ATTEMPTS = 2;
 
