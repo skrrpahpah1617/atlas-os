@@ -71,6 +71,26 @@ async function run(): Promise<void> {
   const overReportedRuntimeTask = task({ result: { resourceUsage: { modelCalls: 0, toolCalls: 0, externalRequests: 0, retries: 0, runtimeMs: 120, estimatedCostUsd: 0 } } });
   assert.equal(recordTaskResourceUsage(overReportedRuntimeTask, 80).runtimeMs, 120, "agent-reported runtime must not be reduced by a lower measured value");
 
+  const retriedResourceTask = task({ status: "failed", attempts: 1 });
+  recordTaskResourceUsage(retriedResourceTask, 0, { externalRequests: 40, toolCalls: 10 });
+  retriedResourceTask.status = "pending";
+  retriedResourceTask.attempts = 2;
+  recordTaskResourceUsage(retriedResourceTask, 0, { externalRequests: 40, toolCalls: 10 });
+  assert.equal(retriedResourceTask.cumulativeResourceUsage?.externalRequests, 80, "observed external requests must accumulate across attempts");
+  assert.equal(retriedResourceTask.cumulativeResourceUsage?.toolCalls, 20, "observed tool calls must accumulate across attempts");
+
+  const retryState: AtlasState = { ...state, tasks: [retriedResourceTask] };
+  const retryUsage = getBudgetUsage(retryState, mission.id);
+  assert.equal(retryUsage.externalRequests, 80, "budget usage must use cumulative observed external requests");
+  assert.equal(retryUsage.toolCalls, 20, "budget usage must use cumulative observed tool calls");
+  const retryDecision = authorizeTaskStart(retryState, task({ input: { resourceEstimate: { externalRequests: 1 } } }));
+  assert.equal(retryDecision.allowed, false, "a retry must be blocked when cumulative observed usage already exceeds the mission budget");
+  assert.match(retryDecision.reason ?? "", /external requests budget exceeded/);
+
+  const legacyRetry = task({ attempts: 2, resourceUsage: { modelCalls: 0, toolCalls: 0, externalRequests: 30, retries: 0, runtimeMs: 0, estimatedCostUsd: 0 } });
+  const legacyState: AtlasState = { ...state, tasks: [legacyRetry] };
+  assert.equal(getBudgetUsage(legacyState, mission.id).externalRequests, 60, "legacy tasks must conservatively account per-attempt usage until cumulative accounting exists");
+
   assert.equal(classifyFailure(new Error("Economic governor blocked task: model calls budget exceeded (1 > 0)."), freeTask).class, "budget");
   assert.equal(classifyFailure(new Error("Economic governor blocked task: estimated cost budget exceeded (0.01 > 0)."), freeTask).retryable, false);
   console.log("ATLAS economic governor tests passed.");
