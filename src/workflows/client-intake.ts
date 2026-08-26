@@ -1,5 +1,5 @@
 import { getProspect } from "../prospects/store";
-import { runBriefOutcomeWorkflow, type BriefOutcomeResult } from "./brief-outcome";
+import { runBriefOutcomeWorkflow, type BriefOutcomeOptions, type BriefOutcomeResult } from "./brief-outcome";
 import type { AtlasCore } from "../core/atlas";
 import { validateProjectBrief, type AtlasProjectBrief } from "../core/brief";
 
@@ -12,6 +12,7 @@ export async function runQualifiedClientIntake(
   prospectId: string,
   input: unknown,
   atlas: AtlasCore,
+  options: BriefOutcomeOptions = {},
 ): Promise<ClientIntakeResult> {
   const normalizedProspectId = prospectId.trim();
   if (!normalizedProspectId) throw new Error("Client intake requires a prospectId");
@@ -38,6 +39,7 @@ export async function runQualifiedClientIntake(
       ],
     },
     atlas,
+    options,
   );
 
   return {
