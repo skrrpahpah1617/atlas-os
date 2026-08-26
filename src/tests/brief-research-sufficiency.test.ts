@@ -22,7 +22,10 @@ const testFetchWebPage = async (url: string) => ({
   text: "Competitor pricing starts at $100 per month.",
 });
 
-const testResearchAgent = { ...createResearchAgent(testFetchWebPage), id: "researcher-test" };
+const productionResearchAgent = agentRegistry.get("researcher");
+if (!productionResearchAgent) throw new Error("Production research agent is not registered");
+agentRegistry.unregister("researcher");
+const testResearchAgent = { ...createResearchAgent(testFetchWebPage), id: "researcher" };
 agentRegistry.register(testResearchAgent);
 
 runBriefOutcomeWorkflow(brief, new AtlasCore(), { researchAgentId: testResearchAgent.id })
@@ -34,5 +37,6 @@ runBriefOutcomeWorkflow(brief, new AtlasCore(), { researchAgentId: testResearchA
     console.log("brief research sufficiency guard passed");
   })
   .finally(() => {
-    agentRegistry.unregister(testResearchAgent.id);
+    agentRegistry.unregister("researcher");
+    agentRegistry.register(productionResearchAgent);
   });
