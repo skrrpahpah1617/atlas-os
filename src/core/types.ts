@@ -75,6 +75,7 @@ export interface AtlasTask {
   input?: Record<string, unknown>;
   result?: Record<string, unknown>;
   resourceUsage?: ResourceUsage;
+  cumulativeResourceUsage?: ResourceUsage;
   attempts?: number;
   maxAttempts?: number;
   nextAttemptAt?: string;

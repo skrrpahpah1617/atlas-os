@@ -51,6 +51,17 @@ export function normalizeResourceUsage(value: unknown): ResourceUsage {
   };
 }
 
+function addResourceUsage(left: ResourceUsage, right: ResourceUsage): ResourceUsage {
+  return {
+    modelCalls: left.modelCalls + right.modelCalls,
+    toolCalls: left.toolCalls + right.toolCalls,
+    externalRequests: left.externalRequests + right.externalRequests,
+    retries: left.retries + right.retries,
+    runtimeMs: left.runtimeMs + right.runtimeMs,
+    estimatedCostUsd: left.estimatedCostUsd + right.estimatedCostUsd,
+  };
+}
+
 export function getMissionBudget(mission?: AtlasMission): MissionBudget {
   const budget = mission?.budget ?? ZERO_COST_MISSION_BUDGET;
   return {
@@ -63,10 +74,27 @@ export function getMissionBudget(mission?: AtlasMission): MissionBudget {
   };
 }
 
+function getTaskBudgetResourceUsage(task: AtlasTask): ResourceUsage {
+  if (task.cumulativeResourceUsage) return normalizeResourceUsage(task.cumulativeResourceUsage);
+
+  // Legacy persisted tasks only have peak/per-attempt resourceUsage. Until they
+  // record a cumulative ledger, conservatively account for every recorded attempt.
+  const usage = normalizeResourceUsage(task.resourceUsage ?? task.result?.resourceUsage);
+  const attempts = Math.max(1, task.attempts ?? 1);
+  return {
+    modelCalls: usage.modelCalls * attempts,
+    toolCalls: usage.toolCalls * attempts,
+    externalRequests: usage.externalRequests * attempts,
+    retries: usage.retries,
+    runtimeMs: usage.runtimeMs * attempts,
+    estimatedCostUsd: usage.estimatedCostUsd * attempts,
+  };
+}
+
 export function getBudgetUsage(state: AtlasState, missionId?: string): BudgetUsage {
   const tasks = state.tasks.filter((task) => task.missionId === missionId);
   return tasks.reduce<BudgetUsage>((total, task) => {
-    const usage = normalizeResourceUsage(task.resourceUsage ?? task.result?.resourceUsage);
+    const usage = getTaskBudgetResourceUsage(task);
     return {
       modelCalls: total.modelCalls + usage.modelCalls,
       toolCalls: total.toolCalls + usage.toolCalls,
@@ -135,12 +163,26 @@ export function authorizeTaskStart(state: AtlasState, task: AtlasTask): BudgetDe
 export function recordTaskResourceUsage(task: AtlasTask, measuredRuntimeMs = 0, observed?: Partial<ResourceUsage>): ResourceUsage {
   const reported = normalizeResourceUsage(task.resourceUsage ?? task.result?.resourceUsage);
   const measured = normalizeResourceUsage(observed);
+  const measuredRuntime = nonNegativeFinite(measuredRuntimeMs);
+  const attemptUsage: ResourceUsage = {
+    modelCalls: measured.modelCalls,
+    toolCalls: measured.toolCalls,
+    externalRequests: measured.externalRequests,
+    retries: measured.retries,
+    runtimeMs: Math.max(measured.runtimeMs, measuredRuntime),
+    estimatedCostUsd: measured.estimatedCostUsd,
+  };
+  const priorCumulative = normalizeResourceUsage(task.cumulativeResourceUsage);
+  task.cumulativeResourceUsage = addResourceUsage(priorCumulative, attemptUsage);
+
+  // Keep resourceUsage as the latest per-attempt observation for compatibility;
+  // budget authority comes from cumulativeResourceUsage, never agent-reported totals.
   const usage: ResourceUsage = {
     modelCalls: Math.max(reported.modelCalls, measured.modelCalls),
     toolCalls: Math.max(reported.toolCalls, measured.toolCalls),
     externalRequests: Math.max(reported.externalRequests, measured.externalRequests),
     retries: Math.max(reported.retries, measured.retries),
-    runtimeMs: Math.max(reported.runtimeMs, measured.runtimeMs, nonNegativeFinite(measuredRuntimeMs)),
+    runtimeMs: Math.max(reported.runtimeMs, measured.runtimeMs, measuredRuntime),
     estimatedCostUsd: Math.max(reported.estimatedCostUsd, measured.estimatedCostUsd),
   };
   task.resourceUsage = usage;
