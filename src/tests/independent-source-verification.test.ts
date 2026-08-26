@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { AtlasCore } from "../core/atlas";
+import { agentRegistry } from "../agents";
+import { createResearchAgent } from "../agents/research";
 import { runBriefOutcomeWorkflow } from "../workflows/brief-outcome";
 
 const brief = {
@@ -18,25 +20,21 @@ const brief = {
   ],
 };
 
-const originalFetch = globalThis.fetch;
-globalThis.fetch = async (input) => {
-  const url = String(input).split("?")[0];
-  const pages: Record<string, string> = {
-    "https://example.com/source-one": "Competitor One pricing starts at $100 per month.",
-    "https://example.com/source-two": "Competitor Two pricing starts at $120 per month.",
-    "https://example.com/source-three": "Competitor Three pricing starts at $140 per month.",
-  };
-  const text = pages[url];
-  if (!text) return new Response("not found", { status: 404 });
-  return new Response(`<html><body><p>${text}</p></body></html>`, {
-    status: 200,
-    headers: { "content-type": "text/html" },
-  });
-};
+const testFetchWebPage = async (url: string) => ({
+  url: new URL(url).toString(),
+  title: "Research Source",
+  text: "Competitor pricing source for independent-source verification.",
+});
+
+const productionResearchAgent = agentRegistry.get("researcher");
+if (!productionResearchAgent) throw new Error("Production research agent is not registered");
+agentRegistry.unregister("researcher");
+const testResearchAgent = { ...createResearchAgent(testFetchWebPage), id: "researcher" as const };
+agentRegistry.register(testResearchAgent);
 
 async function main(): Promise<void> {
   try {
-    await runBriefOutcomeWorkflow(brief, new AtlasCore());
+    await runBriefOutcomeWorkflow(brief, new AtlasCore(), { researchAgentId: testResearchAgent.id });
     throw new Error("Expected same-origin sources to fail an independent-source requirement");
   } catch (error: unknown) {
     if (/Expected same-origin sources/.test(String(error))) {
@@ -45,7 +43,8 @@ async function main(): Promise<void> {
     assert.match(String(error), /independent source domain/i);
     console.log("independent research source guard passed");
   } finally {
-    globalThis.fetch = originalFetch;
+    agentRegistry.unregister("researcher");
+    agentRegistry.register(productionResearchAgent);
   }
 }
 
