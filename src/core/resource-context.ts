@@ -20,17 +20,6 @@ interface ResourceBudgetContext {
 const storage = new AsyncLocalStorage<ResourceBudgetContext>();
 const inFlightUsage = new Map<string, ResourceUsage>();
 
-function addResourceUsage(left: ResourceUsage, right: Partial<ResourceUsage>): ResourceUsage {
-  return {
-    modelCalls: left.modelCalls + (right.modelCalls ?? 0),
-    toolCalls: left.toolCalls + (right.toolCalls ?? 0),
-    externalRequests: left.externalRequests + (right.externalRequests ?? 0),
-    retries: left.retries + (right.retries ?? 0),
-    runtimeMs: left.runtimeMs + (right.runtimeMs ?? 0),
-    estimatedCostUsd: left.estimatedCostUsd + (right.estimatedCostUsd ?? 0),
-  };
-}
-
 function subtractResourceUsage(left: ResourceUsage, right: ResourceUsage): ResourceUsage {
   return {
     modelCalls: Math.max(0, left.modelCalls - right.modelCalls),
@@ -111,19 +100,14 @@ export function getResourceUsageFromError(error: unknown): ResourceUsage | undef
   return { ...ZERO_USAGE, ...(usage as Partial<ResourceUsage>) };
 }
 
-export function releaseResourceReservation(): void {
+export function releaseResourceReservation(missionId?: string, usage?: Partial<ResourceUsage>): void {
   const context = storage.getStore();
-  if (!context?.missionId) return;
-  const current = inFlightUsage.get(context.missionId);
+  const id = missionId ?? context?.missionId;
+  if (!id) return;
+  const reservation = usage ? { ...ZERO_USAGE, ...usage } : context?.usage ?? { ...ZERO_USAGE };
+  const current = inFlightUsage.get(id);
   if (!current) return;
-  const remaining = subtractResourceUsage(current, context.usage);
-  if (Object.values(remaining).every((value) => value === 0)) inFlightUsage.delete(context.missionId);
-  else inFlightUsage.set(context.missionId, remaining);
-}
-
-export function addResourceUsageForReservation(usage: Partial<ResourceUsage>): void {
-  const context = storage.getStore();
-  if (!context?.missionId) return;
-  const current = inFlightUsage.get(context.missionId) ?? { ...ZERO_USAGE };
-  inFlightUsage.set(context.missionId, addResourceUsage(current, usage));
+  const remaining = subtractResourceUsage(current, reservation);
+  if (Object.values(remaining).every((value) => value === 0)) inFlightUsage.delete(id);
+  else inFlightUsage.set(id, remaining);
 }
