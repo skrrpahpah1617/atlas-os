@@ -7,7 +7,7 @@ import { verifyTaskResult } from "./verifier";
 import { classifyFailure } from "./failure-classifier";
 import { createMissionCheckpoint } from "./checkpoints";
 import { authorizeTaskStart, budgetExceeded, getBudgetUsage, getMissionBudget, recordTaskResourceUsage } from "./economic-governor";
-import { getObservedResourceUsage, getResourceUsageFromError, releaseResourceReservation, runWithResourceContext } from "./resource-context";
+import { getObservedResourceUsage, getResourceUsageFromError, runWithResourceContext } from "./resource-context";
 import { assertAgentCanExecuteTask } from "./agent-governance";
 import { ATLAS_CONFIG } from "./config";
 
@@ -102,7 +102,6 @@ export class TaskEngine {
       }
       task.result = executionTask.result;
       recordTaskResourceUsage(task, executionRuntimeMs, observed);
-      releaseResourceReservation(task.missionId, observed);
       const actualUsage = getBudgetUsage(this.state, task.missionId);
       const exceeded = budgetExceeded(actualUsage, budget);
       if (exceeded) throw new Error(`Economic governor blocked completed task: ${exceeded}.`);
@@ -131,10 +130,7 @@ export class TaskEngine {
       this.state.status = "idle";
     } catch (error) {
       const observed = getResourceUsageFromError(error);
-      if (observed) {
-        recordTaskResourceUsage(task, 0, observed);
-        releaseResourceReservation(task.missionId, observed);
-      }
+      if (observed) recordTaskResourceUsage(task, 0, observed);
       const message = error instanceof Error ? error.message : String(error);
       const attempts = task.attempts ?? 1;
       const maxAttempts = task.maxAttempts ?? ATLAS_CONFIG.limits.defaultMaxTaskAttempts;
