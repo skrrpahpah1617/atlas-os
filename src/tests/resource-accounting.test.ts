@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { getObservedResourceUsage, recordObservedResourceUsage, runWithResourceContext } from "../core/resource-context";
-import { recordTaskResourceUsage } from "../core/economic-governor";
+import { recordTaskResourceUsage, ZERO_COST_MISSION_BUDGET } from "../core/economic-governor";
 import type { AtlasTask } from "../core/types";
 
 const now = new Date().toISOString();
@@ -28,7 +28,14 @@ function task(): AtlasTask {
 }
 
 async function run(): Promise<void> {
-  const observed = await runWithResourceContext(async () => {
+  const observed = await runWithResourceContext(ZERO_COST_MISSION_BUDGET, {
+    modelCalls: 0,
+    toolCalls: 0,
+    externalRequests: 0,
+    retries: 0,
+    runtimeMs: 0,
+    estimatedCostUsd: 0,
+  }, async () => {
     recordObservedResourceUsage({ toolCalls: 2, externalRequests: 3 });
     await Promise.resolve();
     recordObservedResourceUsage({ externalRequests: 1 });
