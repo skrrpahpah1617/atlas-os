@@ -158,20 +158,10 @@ export function authorizeTaskStart(state: AtlasState, task: AtlasTask): BudgetDe
 }
 
 export function recordTaskResourceUsage(task: AtlasTask, measuredRuntimeMs = 0, observed?: Partial<ResourceUsage>): ResourceUsage {
-  const reported = normalizeResourceUsage(task.resourceUsage ?? task.result?.resourceUsage);
+  const reported = normalizeResourceUsage(task.result?.resourceUsage ?? task.resourceUsage);
   const measured = normalizeResourceUsage(observed);
   const measuredRuntime = nonNegativeFinite(measuredRuntimeMs);
   const attemptUsage: ResourceUsage = {
-    modelCalls: measured.modelCalls,
-    toolCalls: measured.toolCalls,
-    externalRequests: measured.externalRequests,
-    retries: measured.retries,
-    runtimeMs: Math.max(measured.runtimeMs, measuredRuntime),
-    estimatedCostUsd: measured.estimatedCostUsd,
-  };
-  const priorCumulative = normalizeResourceUsage(task.cumulativeResourceUsage);
-  task.cumulativeResourceUsage = addResourceUsage(priorCumulative, attemptUsage);
-  const usage: ResourceUsage = {
     modelCalls: Math.max(reported.modelCalls, measured.modelCalls),
     toolCalls: Math.max(reported.toolCalls, measured.toolCalls),
     externalRequests: Math.max(reported.externalRequests, measured.externalRequests),
@@ -179,6 +169,8 @@ export function recordTaskResourceUsage(task: AtlasTask, measuredRuntimeMs = 0, 
     runtimeMs: Math.max(reported.runtimeMs, measured.runtimeMs, measuredRuntime),
     estimatedCostUsd: Math.max(reported.estimatedCostUsd, measured.estimatedCostUsd),
   };
-  task.resourceUsage = usage;
-  return usage;
+  const priorCumulative = normalizeResourceUsage(task.cumulativeResourceUsage);
+  task.cumulativeResourceUsage = addResourceUsage(priorCumulative, attemptUsage);
+  task.resourceUsage = attemptUsage;
+  return attemptUsage;
 }
