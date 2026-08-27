@@ -31,6 +31,15 @@ function subtractResourceUsage(left: ResourceUsage, right: ResourceUsage): Resou
   };
 }
 
+function releaseReservation(context: ResourceBudgetContext): void {
+  if (!context.missionId) return;
+  const current = inFlightUsage.get(context.missionId);
+  if (!current) return;
+  const remaining = subtractResourceUsage(current, context.usage);
+  if (Object.values(remaining).every((value) => value === 0)) inFlightUsage.delete(context.missionId);
+  else inFlightUsage.set(context.missionId, remaining);
+}
+
 export function runWithResourceContext<T>(
   budget: MissionBudget,
   baselineUsage: ResourceUsage,
@@ -51,6 +60,8 @@ export function runWithResourceContext<T>(
         Object.assign(error, { atlasResourceUsage: { ...context.usage } });
       }
       throw error;
+    } finally {
+      releaseReservation(context);
     }
   });
 }
@@ -98,16 +109,4 @@ export function getResourceUsageFromError(error: unknown): ResourceUsage | undef
   const usage = (error as { atlasResourceUsage?: unknown }).atlasResourceUsage;
   if (!usage || typeof usage !== "object") return undefined;
   return { ...ZERO_USAGE, ...(usage as Partial<ResourceUsage>) };
-}
-
-export function releaseResourceReservation(missionId?: string, usage?: Partial<ResourceUsage>): void {
-  const context = storage.getStore();
-  const id = missionId ?? context?.missionId;
-  if (!id) return;
-  const reservation = usage ? { ...ZERO_USAGE, ...usage } : context?.usage ?? { ...ZERO_USAGE };
-  const current = inFlightUsage.get(id);
-  if (!current) return;
-  const remaining = subtractResourceUsage(current, reservation);
-  if (Object.values(remaining).every((value) => value === 0)) inFlightUsage.delete(id);
-  else inFlightUsage.set(id, remaining);
 }
