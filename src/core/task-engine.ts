@@ -7,7 +7,7 @@ import { verifyTaskResult } from "./verifier";
 import { classifyFailure } from "./failure-classifier";
 import { createMissionCheckpoint } from "./checkpoints";
 import { authorizeTaskStart, budgetExceeded, getBudgetUsage, getMissionBudget, recordTaskResourceUsage } from "./economic-governor";
-import { getObservedResourceUsage, runWithResourceContext } from "./resource-context";
+import { getObservedResourceUsage, getResourceUsageFromError, releaseResourceReservation, runWithResourceContext } from "./resource-context";
 import { assertAgentCanExecuteTask } from "./agent-governance";
 import { ATLAS_CONFIG } from "./config";
 
@@ -94,7 +94,7 @@ export class TaskEngine {
       const observed = await runWithResourceContext(budget, baselineUsage, async () => {
         await this.withTimeout(agent.run(executionTask, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
         return getObservedResourceUsage();
-      });
+      }, task.missionId);
       const executionRuntimeMs = Math.max(0, Date.now() - executionStartedAt);
 
       if (task.leaseToken && executionTask.leaseToken !== task.leaseToken) {
@@ -102,6 +102,7 @@ export class TaskEngine {
       }
       task.result = executionTask.result;
       recordTaskResourceUsage(task, executionRuntimeMs, observed);
+      releaseResourceReservation(task.missionId, observed);
       const actualUsage = getBudgetUsage(this.state, task.missionId);
       const exceeded = budgetExceeded(actualUsage, budget);
       if (exceeded) throw new Error(`Economic governor blocked completed task: ${exceeded}.`);
@@ -129,6 +130,11 @@ export class TaskEngine {
       this.emit("task.completed", { taskId: task.id, agentId, attempts: task.attempts, resourceUsage: task.resourceUsage });
       this.state.status = "idle";
     } catch (error) {
+      const observed = getResourceUsageFromError(error);
+      if (observed) {
+        recordTaskResourceUsage(task, 0, observed);
+        releaseResourceReservation(task.missionId, observed);
+      }
       const message = error instanceof Error ? error.message : String(error);
       const attempts = task.attempts ?? 1;
       const maxAttempts = task.maxAttempts ?? ATLAS_CONFIG.limits.defaultMaxTaskAttempts;
