@@ -62,14 +62,7 @@ export class TaskEngine {
       task.status = "failed";
       task.nextAttemptAt = undefined;
       task.updatedAt = new Date().toISOString();
-      this.emit("task.budget_blocked", {
-        taskId: task.id,
-        missionId: task.missionId,
-        reason: budgetDecision.reason,
-        usage: budgetDecision.usage,
-        estimate: budgetDecision.estimate,
-        budget: budgetDecision.budget,
-      });
+      this.emit("task.budget_blocked", { taskId: task.id, missionId: task.missionId, reason: budgetDecision.reason, usage: budgetDecision.usage, estimate: budgetDecision.estimate, budget: budgetDecision.budget });
       return;
     }
 
@@ -94,8 +87,11 @@ export class TaskEngine {
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
       const executionTask = structuredClone(task);
+      const mission = this.state.missions?.find((item) => item.id === task.missionId);
+      const budget = getMissionBudget(mission);
+      const baselineUsage = getBudgetUsage(this.state, task.missionId);
       const executionStartedAt = Date.now();
-      const observed = await runWithResourceContext(async () => {
+      const observed = await runWithResourceContext(budget, baselineUsage, async () => {
         await this.withTimeout(agent.run(executionTask, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
         return getObservedResourceUsage();
       });
@@ -106,9 +102,8 @@ export class TaskEngine {
       }
       task.result = executionTask.result;
       recordTaskResourceUsage(task, executionRuntimeMs, observed);
-      const mission = this.state.missions?.find((item) => item.id === task.missionId);
       const actualUsage = getBudgetUsage(this.state, task.missionId);
-      const exceeded = budgetExceeded(actualUsage, getMissionBudget(mission));
+      const exceeded = budgetExceeded(actualUsage, budget);
       if (exceeded) throw new Error(`Economic governor blocked completed task: ${exceeded}.`);
 
       const verification = verifyTaskResult(task);
