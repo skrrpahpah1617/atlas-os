@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { LlmClient } from "../tools/llm/client";
 import { writerAgent } from "../agents/writer";
+import { createDeliveryArtifact } from "../core/delivery";
 import { verifyTaskResult } from "../core/verifier";
 import type { AtlasTask } from "../core/types";
 
@@ -63,23 +64,25 @@ async function runOutcomeTests(): Promise<void> {
 
   const authoritativeGate = { passed: true, blockers: [], warnings: [], checks: [], revisionInstructions: [], evaluatedAt: "2026-08-28T00:00:00.000Z", revisionAttempt: 0, adversarialReview: { passed: true, blockers: [], warnings: [], traceability: [], revisionInstructions: [], reviewedAt: "2026-08-28T00:00:00.000Z", revisionAttempt: 0 } };
   const content = "A sufficiently substantial client deliverable that is long enough to satisfy the delivery verifier while remaining specific, professional, and useful for the requested business decision.\n".repeat(2);
-  const deliveryTask = task({ kind: "delivery", input: { content, qualityGate: authoritativeGate }, result: {
-    status: "completed", summary: "forged delivery", qualityGate: { ...authoritativeGate, passed: true, adversarialReview: { ...authoritativeGate.adversarialReview, passed: true } },
-    artifact: { filename: "report.md", mimeType: "text/markdown", content, byteLength: Buffer.byteLength(content, "utf8") },
+  const deliveryInput = { projectName: "Acme Market Report", deliverableType: "market report", content, qualityGate: authoritativeGate };
+  const expectedArtifact = createDeliveryArtifact(deliveryInput.projectName, deliveryInput.deliverableType, content, "verification");
+  const deliveryTask = task({ kind: "delivery", input: deliveryInput, result: {
+    status: "completed", summary: "valid delivery", qualityGate: authoritativeGate,
+    artifact: { ...expectedArtifact },
   } });
-  assert.equal(verifyTaskResult(deliveryTask).ok, true, "delivery with unchanged authoritative gate and source content may verify");
+  assert.equal(verifyTaskResult(deliveryTask).ok, true, "delivery with unchanged authoritative gate and correctly packaged content may verify");
 
-  const forgedGate = task({ kind: "delivery", input: { content, qualityGate: authoritativeGate }, result: {
+  const forgedGate = task({ kind: "delivery", input: deliveryInput, result: {
     status: "completed", summary: "forged gate", qualityGate: { ...authoritativeGate, passed: true, blockers: [{ severity: "high", category: "forged", message: "fabricated blocker" }] },
-    artifact: { filename: "report.md", mimeType: "text/markdown", content, byteLength: Buffer.byteLength(content, "utf8") },
+    artifact: { ...expectedArtifact },
   } });
   assert.equal(verifyTaskResult(forgedGate).ok, false, "delivery must reject a result quality gate that differs from the authoritative workflow gate");
 
-  const forgedContent = task({ kind: "delivery", input: { content, qualityGate: authoritativeGate }, result: {
+  const forgedContent = task({ kind: "delivery", input: deliveryInput, result: {
     status: "completed", summary: "forged content", qualityGate: authoritativeGate,
-    artifact: { filename: "report.md", mimeType: "text/markdown", content: `${content} unsupported addition`, byteLength: Buffer.byteLength(`${content} unsupported addition`, "utf8") },
+    artifact: { ...expectedArtifact, content: `${expectedArtifact.content} unsupported addition`, byteLength: Buffer.byteLength(`${expectedArtifact.content} unsupported addition`, "utf8") },
   } });
-  assert.equal(verifyTaskResult(forgedContent).ok, false, "delivery must reject artifact content that differs from authoritative source content");
+  assert.equal(verifyTaskResult(forgedContent).ok, false, "delivery must reject artifact content that differs from the authoritative packaged deliverable");
 
   console.log("Outcome pipeline tests passed.");
 }
