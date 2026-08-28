@@ -69,7 +69,7 @@ export function getMissionBudget(mission?: AtlasMission): MissionBudget {
     maxToolCalls: nonNegativeFinite(budget.maxToolCalls),
     maxExternalRequests: nonNegativeFinite(budget.maxExternalRequests),
     maxRetries: nonNegativeFinite(budget.maxRetries),
-    runtimeMs: nonNegativeFinite(budget.maxRuntimeMs),
+    maxRuntimeMs: nonNegativeFinite(budget.maxRuntimeMs),
     maxEstimatedCostUsd: nonNegativeFinite(budget.maxEstimatedCostUsd),
   };
 }
