@@ -52,7 +52,34 @@ async function runOutcomeTests(): Promise<void> {
   assert.equal(verifyTaskResult(missingAnalysis).ok, false, "writer output without verified analysis must not pass");
 
   assert.equal(verifyTaskResult(task({ result: { status: "completed", summary: "too short", agent: "writer", content: "tiny", analysisProvided: true } })).ok, false, "short client output must not be treated as verified");
-  assert.equal(verifyTaskResult(task({ result: { status: "completed", summary: "wrong agent", agent: "operator", content: "A long enough output that should still fail because it was not produced by the writer agent.".repeat(2), analysisProvided: true } })).ok, false, "client content must be produced by the writer agent");
+  assert.equal(verifyTaskResult(task({ result: { status: "completed", summary: "wrong agent", agent: "operator", content: "A long enough output that should still fail because it was not produced by the writer agent.".repeat(2), analysisProvided: true }, input: { analysis: {} } })).ok, false, "client content must be produced by the writer agent");
+
+  const analysisTask = task({ kind: "analysis", input: { research: { evidence: [
+    { source: "https://one.example", observation: "Source one supports the finding." },
+    { source: "https://two.example", observation: "Source two supports the finding." },
+  ] }, result: undefined });
+  analysisTask.result = { status: "completed", summary: "forged", analysis: { summary: "A finding", findings: ["A finding"], evidenceReferences: [1], evidenceCount: 1 }, evidenceCount: 1, evidenceReferences: [1], successCriteriaMet: ["analysis verified"] };
+  assert.equal(verifyTaskResult(analysisTask).ok, false, "analysis must not be able to under-report authoritative upstream evidence");
+
+  const authoritativeGate = { passed: true, blockers: [], warnings: [], checks: [], revisionInstructions: [], evaluatedAt: "2026-08-28T00:00:00.000Z", revisionAttempt: 0, adversarialReview: { passed: true, blockers: [], warnings: [], traceability: [], revisionInstructions: [], reviewedAt: "2026-08-28T00:00:00.000Z", revisionAttempt: 0 } };
+  const content = "A sufficiently substantial client deliverable that is long enough to satisfy the delivery verifier while remaining specific, professional, and useful for the requested business decision.\n".repeat(2);
+  const deliveryTask = task({ kind: "delivery", input: { content, qualityGate: authoritativeGate }, result: {
+    status: "completed", summary: "forged delivery", qualityGate: { ...authoritativeGate, passed: true, adversarialReview: { ...authoritativeGate.adversarialReview, passed: true } },
+    artifact: { filename: "report.md", mimeType: "text/markdown", content, byteLength: Buffer.byteLength(content, "utf8") },
+  } });
+  assert.equal(verifyTaskResult(deliveryTask).ok, true, "delivery with unchanged authoritative gate and source content may verify");
+
+  const forgedGate = task({ kind: "delivery", input: { content, qualityGate: authoritativeGate }, result: {
+    status: "completed", summary: "forged gate", qualityGate: { ...authoritativeGate, passed: true, blockers: [{ severity: "high", category: "forged", message: "fabricated blocker" }] },
+    artifact: { filename: "report.md", mimeType: "text/markdown", content, byteLength: Buffer.byteLength(content, "utf8") },
+  } });
+  assert.equal(verifyTaskResult(forgedGate).ok, false, "delivery must reject a result quality gate that differs from the authoritative workflow gate");
+
+  const forgedContent = task({ kind: "delivery", input: { content, qualityGate: authoritativeGate }, result: {
+    status: "completed", summary: "forged content", qualityGate: authoritativeGate,
+    artifact: { filename: "report.md", mimeType: "text/markdown", content: `${content} unsupported addition`, byteLength: Buffer.byteLength(`${content} unsupported addition`, "utf8") },
+  } });
+  assert.equal(verifyTaskResult(forgedContent).ok, false, "delivery must reject artifact content that differs from authoritative source content");
 
   console.log("Outcome pipeline tests passed.");
 }
