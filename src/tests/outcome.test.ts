@@ -58,7 +58,7 @@ async function runOutcomeTests(): Promise<void> {
   const analysisTask = task({ kind: "analysis", input: { research: { evidence: [
     { source: "https://one.example", observation: "Source one supports the finding." },
     { source: "https://two.example", observation: "Source two supports the finding." },
-  ] }, result: undefined });
+  ] } }, result: undefined });
   analysisTask.result = { status: "completed", summary: "forged", analysis: { summary: "A finding", findings: ["A finding"], evidenceReferences: [1], evidenceCount: 1 }, evidenceCount: 1, evidenceReferences: [1], successCriteriaMet: ["analysis verified"] };
   assert.equal(verifyTaskResult(analysisTask).ok, false, "analysis must not be able to under-report authoritative upstream evidence");
 
