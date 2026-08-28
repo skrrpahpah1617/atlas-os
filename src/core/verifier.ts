@@ -1,3 +1,4 @@
+import { createDeliveryArtifact } from "./delivery";
 import type { AtlasTask } from "./types";
 
 export interface VerificationResult { ok: boolean; reason?: string; }
@@ -78,9 +79,13 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     if (qualityReport.adversarialReview?.passed !== true) return { ok: false, reason: "Delivery cannot be verified without an explicit passing adversarial customer review." };
     if (!artifact || typeof artifact !== "object") return { ok: false, reason: "Delivery cannot be verified without an artifact object." };
     const candidate = artifact as Record<string, unknown>;
+    const projectName = task.input?.projectName;
+    const deliverableType = task.input?.deliverableType;
     const expectedContent = task.input?.content;
+    if (typeof projectName !== "string" || !projectName.trim() || typeof deliverableType !== "string" || !deliverableType.trim()) return { ok: false, reason: "Delivery cannot be verified without authoritative project and deliverable metadata." };
     if (typeof expectedContent !== "string" || expectedContent.trim().length < 100) return { ok: false, reason: "Delivery cannot be verified without authoritative source content." };
-    if (candidate.content !== expectedContent) return { ok: false, reason: "Delivery artifact content does not match authoritative source content." };
+    const expectedArtifact = createDeliveryArtifact(projectName, deliverableType, expectedContent, "verification");
+    if (candidate.content !== expectedArtifact.content) return { ok: false, reason: "Delivery artifact content does not match the authoritative packaged deliverable." };
     if (typeof candidate.filename !== "string" || !candidate.filename.trim()) return { ok: false, reason: "Delivery artifact is missing a filename." };
     if (candidate.mimeType !== "text/markdown") return { ok: false, reason: "Delivery artifact must be a Markdown document." };
     if (typeof candidate.content !== "string" || candidate.content.trim().length < 100) return { ok: false, reason: "Delivery artifact is missing substantial content." };
