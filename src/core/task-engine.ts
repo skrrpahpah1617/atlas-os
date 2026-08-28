@@ -7,7 +7,7 @@ import { verifyTaskResult } from "./verifier";
 import { classifyFailure } from "./failure-classifier";
 import { createMissionCheckpoint } from "./checkpoints";
 import { authorizeTaskStart, budgetExceeded, getBudgetUsage, getMissionBudget, recordTaskResourceUsage } from "./economic-governor";
-import { getObservedResourceUsage, runWithResourceContext } from "./resource-context";
+import { getFailedExecutionResourceUsage, getObservedResourceUsage, runWithResourceContext } from "./resource-context";
 import { assertAgentCanExecuteTask } from "./agent-governance";
 import { ATLAS_CONFIG } from "./config";
 
@@ -84,6 +84,7 @@ export class TaskEngine {
     this.state.status = "running";
     logger.info("Task started", { taskId: task.id, title: task.title, attempt: task.attempts, maxAttempts: task.maxAttempts });
 
+    let executionStartedAt = Date.now();
     try {
       const agentId = task.assignedAgent ?? routeTask(task);
       task.assignedAgent = agentId;
@@ -94,7 +95,7 @@ export class TaskEngine {
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
       const executionTask = structuredClone(task);
-      const executionStartedAt = Date.now();
+      executionStartedAt = Date.now();
       const observed = await runWithResourceContext(async () => {
         await this.withTimeout(agent.run(executionTask, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
         return getObservedResourceUsage();
@@ -109,7 +110,7 @@ export class TaskEngine {
       const mission = this.state.missions?.find((item) => item.id === task.missionId);
       const actualUsage = getBudgetUsage(this.state, task.missionId);
       const exceeded = budgetExceeded(actualUsage, getMissionBudget(mission));
-      if (exceeded) throw new Error(`Economic governor blocked completed task: ${exceeded}.`);
+      if (exceeded) throw new Error(`Economic governor blocked completed task: ${exceeded}`);
 
       const verification = verifyTaskResult(task);
       if (!verification.ok) {
@@ -134,6 +135,10 @@ export class TaskEngine {
       this.emit("task.completed", { taskId: task.id, agentId, attempts: task.attempts, resourceUsage: task.resourceUsage });
       this.state.status = "idle";
     } catch (error) {
+      const executionRuntimeMs = Math.max(0, Date.now() - executionStartedAt);
+      const observed = getFailedExecutionResourceUsage(error);
+      if (observed || executionRuntimeMs > 0) recordTaskResourceUsage(task, executionRuntimeMs, observed);
+
       const message = error instanceof Error ? error.message : String(error);
       const attempts = task.attempts ?? 1;
       const maxAttempts = task.maxAttempts ?? ATLAS_CONFIG.limits.defaultMaxTaskAttempts;
