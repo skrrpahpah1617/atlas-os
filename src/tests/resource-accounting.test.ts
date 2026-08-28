@@ -58,11 +58,15 @@ async function run(): Promise<void> {
   assert.equal(usage.toolCalls, 2, "observed tool calls must override lower reported usage");
   assert.equal(usage.externalRequests, 4, "observed external requests must override lower reported usage");
   assert.equal(usage.runtimeMs, 25, "measured runtime must override lower reported runtime");
+  assert.equal(measuredTask.cumulativeResourceUsage?.externalRequests, 4);
 
-  const overReported = recordTaskResourceUsage(measuredTask, 10, { toolCalls: 1, externalRequests: 1 });
-  assert.equal(overReported.toolCalls, 2, "lower later observations must not erase prior usage");
-  assert.equal(overReported.externalRequests, 4);
-  assert.equal(overReported.runtimeMs, 25, "lower later runtime must not erase prior usage");
+  const laterAttempt = recordTaskResourceUsage(measuredTask, 10, { toolCalls: 1, externalRequests: 1 });
+  assert.equal(laterAttempt.toolCalls, 1, "per-attempt usage must reflect only the current attempt");
+  assert.equal(laterAttempt.externalRequests, 1, "per-attempt usage must reflect only the current attempt");
+  assert.equal(laterAttempt.runtimeMs, 20, "current reported runtime remains authoritative when observed runtime is lower");
+  assert.equal(measuredTask.cumulativeResourceUsage?.toolCalls, 3, "cumulative usage must retain prior attempts");
+  assert.equal(measuredTask.cumulativeResourceUsage?.externalRequests, 5, "cumulative usage must add the current attempt");
+  assert.equal(measuredTask.cumulativeResourceUsage?.runtimeMs, 45, "cumulative runtime must add attempts rather than reuse the prior peak");
 
   const reportedOnlyTask = task();
   reportedOnlyTask.result = { resourceUsage: { modelCalls: 1, toolCalls: 0, externalRequests: 0, retries: 0, runtimeMs: 0, estimatedCostUsd: 0 } };
