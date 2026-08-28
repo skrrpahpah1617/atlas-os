@@ -81,10 +81,13 @@ export class TaskEngine {
     task.failureClass = undefined;
     task.recoveryAction = undefined;
     task.lastError = undefined;
+    task.resourceUsage = undefined;
+    task.result = undefined;
     this.state.status = "running";
     logger.info("Task started", { taskId: task.id, title: task.title, attempt: task.attempts, maxAttempts: task.maxAttempts });
 
     let executionStartedAt = Date.now();
+    let attemptUsageRecorded = false;
     try {
       const agentId = task.assignedAgent ?? routeTask(task);
       task.assignedAgent = agentId;
@@ -107,6 +110,7 @@ export class TaskEngine {
       }
       task.result = executionTask.result;
       recordTaskResourceUsage(task, executionRuntimeMs, observed);
+      attemptUsageRecorded = true;
       const mission = this.state.missions?.find((item) => item.id === task.missionId);
       const actualUsage = getBudgetUsage(this.state, task.missionId);
       const exceeded = budgetExceeded(actualUsage, getMissionBudget(mission));
@@ -137,7 +141,7 @@ export class TaskEngine {
     } catch (error) {
       const executionRuntimeMs = Math.max(0, Date.now() - executionStartedAt);
       const observed = getFailedExecutionResourceUsage(error);
-      if (observed || executionRuntimeMs > 0) recordTaskResourceUsage(task, executionRuntimeMs, observed);
+      if (!attemptUsageRecorded && (observed || executionRuntimeMs > 0)) recordTaskResourceUsage(task, executionRuntimeMs, observed);
 
       const message = error instanceof Error ? error.message : String(error);
       const attempts = task.attempts ?? 1;
