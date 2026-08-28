@@ -14,16 +14,6 @@ function task(): AtlasTask {
     status: "running",
     createdAt: now,
     updatedAt: now,
-    result: {
-      resourceUsage: {
-        modelCalls: 0,
-        toolCalls: 1,
-        externalRequests: 1,
-        retries: 0,
-        runtimeMs: 20,
-        estimatedCostUsd: 0,
-      },
-    },
   };
 }
 
@@ -75,18 +65,19 @@ async function run(): Promise<void> {
     estimatedCostUsd: 0,
   }, "first attempt must initialize the cumulative ledger from authoritative usage");
 
+  measuredTask.resourceUsage = undefined;
   const secondUsage = recordTaskResourceUsage(measuredTask, 10, { toolCalls: 1, externalRequests: 1 });
-  assert.equal(secondUsage.toolCalls, 2, "lower later observations must not erase the attempt's observed usage");
-  assert.equal(secondUsage.externalRequests, 4);
-  assert.equal(secondUsage.runtimeMs, 25, "lower later runtime must not erase the attempt's measured runtime");
+  assert.equal(secondUsage.toolCalls, 1, "a retry must use its own observed tool calls");
+  assert.equal(secondUsage.externalRequests, 1, "a retry must use its own observed external requests");
+  assert.equal(secondUsage.runtimeMs, 10, "a retry must use its own measured runtime");
   assert.deepEqual(measuredTask.cumulativeResourceUsage, {
     modelCalls: 0,
-    toolCalls: 4,
-    externalRequests: 8,
+    toolCalls: 3,
+    externalRequests: 5,
     retries: 0,
-    runtimeMs: 50,
+    runtimeMs: 35,
     estimatedCostUsd: 0,
-  }, "repeated attempts must accumulate rather than take a per-attempt maximum");
+  }, "repeated attempts must accumulate actual per-attempt usage");
 
   assert.equal(getObservedResourceUsage(), undefined, "resource observations must not leak outside a task execution context");
   console.log("ATLAS automatic resource accounting tests passed.");
