@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { getObservedResourceUsage, recordObservedResourceUsage, runWithResourceContext } from "../core/resource-context";
+import { getFailedExecutionResourceUsage, getObservedResourceUsage, recordObservedResourceUsage, runWithResourceContext } from "../core/resource-context";
 import { recordTaskResourceUsage } from "../core/economic-governor";
 import type { AtlasTask } from "../core/types";
 
@@ -54,6 +54,23 @@ async function run(): Promise<void> {
   assert.equal(overReported.toolCalls, 2, "lower later observations must not erase prior usage");
   assert.equal(overReported.externalRequests, 4);
   assert.equal(overReported.runtimeMs, 25, "lower later runtime must not erase prior usage");
+
+  const failedError = new Error("provider failure");
+  await assert.rejects(
+    runWithResourceContext(async () => {
+      recordObservedResourceUsage({ externalRequests: 1, toolCalls: 1 });
+      throw failedError;
+    }),
+    failedError,
+  );
+  assert.deepEqual(getFailedExecutionResourceUsage(failedError), {
+    modelCalls: 0,
+    toolCalls: 1,
+    externalRequests: 1,
+    retries: 0,
+    runtimeMs: 0,
+    estimatedCostUsd: 0,
+  }, "failed executions must preserve authoritative observed usage");
 
   assert.equal(getObservedResourceUsage(), undefined, "resource observations must not leak outside a task execution context");
   console.log("ATLAS automatic resource accounting tests passed.");
