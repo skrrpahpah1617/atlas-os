@@ -2,6 +2,10 @@ import type { AtlasTask } from "./types";
 
 export interface VerificationResult { ok: boolean; reason?: string; }
 
+function sameJson(left: unknown, right: unknown): boolean {
+  try { return JSON.stringify(left) === JSON.stringify(right); } catch { return false; }
+}
+
 export function verifyTaskResult(task: AtlasTask): VerificationResult {
   if (!task.result || typeof task.result !== "object") return { ok: false, reason: "Agent completed without a structured result." };
   if (task.result.status !== "completed") return { ok: false, reason: `Agent result status must be completed, received ${JSON.stringify(task.result.status)}.` };
@@ -35,21 +39,27 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
 
   if (task.kind === "analysis") {
     const analysis = task.result.analysis;
-    const evidenceCount = task.result.evidenceCount;
     const references = task.result.evidenceReferences;
+    const upstreamResearch = task.input?.research;
+    const upstreamEvidence = upstreamResearch && typeof upstreamResearch === "object" && Array.isArray((upstreamResearch as Record<string, unknown>).evidence)
+      ? (upstreamResearch as Record<string, unknown>).evidence as unknown[]
+      : [];
     if (!analysis || typeof analysis !== "object") return { ok: false, reason: "Analysis cannot be verified without a structured analysis package." };
     const packageRecord = analysis as Record<string, unknown>;
     if (typeof packageRecord.summary !== "string" || !packageRecord.summary.trim()) return { ok: false, reason: "Analysis package is missing a summary." };
     if (!Array.isArray(packageRecord.findings) || packageRecord.findings.length < 1) return { ok: false, reason: "Analysis cannot be verified without evidence-backed findings." };
-    if (typeof evidenceCount !== "number" || evidenceCount < 1) return { ok: false, reason: "Analysis cannot be verified without an evidence count." };
-    if (!Array.isArray(references) || references.length < 1 || references.some((item) => typeof item !== "number" || item < 1 || item > evidenceCount)) return { ok: false, reason: "Analysis evidence references are missing or invalid." };
-    if (!Array.isArray(task.result.successCriteriaMet) || !task.result.successCriteriaMet.includes("analysis verified")) return { ok: false, reason: "Analysis success criterion was not explicitly verified." };
+    if (upstreamEvidence.length < 1) return { ok: false, reason: "Analysis cannot be verified without authoritative upstream research evidence." };
+    if (!Array.isArray(references) || references.length < 1 || references.some((item) => typeof item !== "number" || item < 1 || item > upstreamEvidence.length)) return { ok: false, reason: "Analysis evidence references are missing or exceed authoritative upstream evidence." };
+    const claimedCount = task.result.evidenceCount;
+    if (claimedCount !== upstreamEvidence.length) return { ok: false, reason: "Analysis evidence count does not match authoritative upstream research evidence." };
   }
 
   if (task.kind === "content-generation") {
     const content = task.result.content;
     if (typeof content !== "string" || !content.trim()) return { ok: false, reason: "A writer task cannot be verified without output content." };
     if (task.result.agent !== "writer") return { ok: false, reason: "Client content must be produced by the writer agent." };
+    const upstreamAnalysis = task.input?.analysis;
+    if (!upstreamAnalysis || typeof upstreamAnalysis !== "object") return { ok: false, reason: "Client content cannot be verified without an authoritative upstream analysis package." };
     if (task.result.analysisProvided !== true) return { ok: false, reason: "Client content cannot be verified without an analysis package." };
     const deferredQualityReview = task.input?.qualityReviewPending === true;
     if (!deferredQualityReview && content.trim().length < 100) return { ok: false, reason: "A client deliverable cannot be verified successful without substantial output content." };
@@ -58,13 +68,19 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
   if (task.kind === "delivery") {
     const artifact = task.result.artifact;
     const qualityGate = task.result.qualityGate;
+    const authoritativeGate = task.input?.qualityGate;
+    if (!authoritativeGate || typeof authoritativeGate !== "object") return { ok: false, reason: "Delivery cannot be verified without an authoritative core workflow quality gate." };
     if (!qualityGate || typeof qualityGate !== "object") return { ok: false, reason: "Delivery cannot be verified without an explicit customer quality gate report." };
-    const qualityReport = qualityGate as { passed?: unknown; blockers?: unknown; adversarialReview?: { passed?: unknown } };
+    if (!sameJson(qualityGate, authoritativeGate)) return { ok: false, reason: "Delivery result quality gate does not match the authoritative workflow gate." };
+    const qualityReport = authoritativeGate as { passed?: unknown; blockers?: unknown; adversarialReview?: { passed?: unknown } };
     if (qualityReport.passed !== true) return { ok: false, reason: "Delivery cannot be verified without a passing customer quality gate." };
     if (!Array.isArray(qualityReport.blockers) || qualityReport.blockers.length > 0) return { ok: false, reason: "Delivery quality report contains blocking defects." };
     if (qualityReport.adversarialReview?.passed !== true) return { ok: false, reason: "Delivery cannot be verified without an explicit passing adversarial customer review." };
     if (!artifact || typeof artifact !== "object") return { ok: false, reason: "Delivery cannot be verified without an artifact object." };
     const candidate = artifact as Record<string, unknown>;
+    const expectedContent = task.input?.content;
+    if (typeof expectedContent !== "string" || expectedContent.trim().length < 100) return { ok: false, reason: "Delivery cannot be verified without authoritative source content." };
+    if (candidate.content !== expectedContent) return { ok: false, reason: "Delivery artifact content does not match authoritative source content." };
     if (typeof candidate.filename !== "string" || !candidate.filename.trim()) return { ok: false, reason: "Delivery artifact is missing a filename." };
     if (candidate.mimeType !== "text/markdown") return { ok: false, reason: "Delivery artifact must be a Markdown document." };
     if (typeof candidate.content !== "string" || candidate.content.trim().length < 100) return { ok: false, reason: "Delivery artifact is missing substantial content." };
