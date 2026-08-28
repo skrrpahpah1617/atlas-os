@@ -1,6 +1,7 @@
 import type { AtlasAgent } from "./registry";
 import type { AtlasTask } from "../core/types";
 import { createConfiguredLlmClient } from "../tools/llm/client";
+import { recordObservedResourceUsage } from "../core/resource-context";
 
 function inputText(task: AtlasTask, key: string): string | undefined {
   const value = task.input?.[key];
@@ -98,19 +99,24 @@ export const writerAgent: AtlasAgent = {
     if (allowExternalModel) {
       try {
         const client = createConfiguredLlmClient();
+        recordObservedResourceUsage({ modelCalls: 1 });
+        const estimate = task.input?.resourceEstimate;
+        if (estimate && typeof estimate === "object" && typeof (estimate as Record<string, unknown>).estimatedCostUsd === "number") {
+          const estimated = Math.max(0, (estimate as Record<string, number>).estimatedCostUsd);
+          if (estimated > 0) recordObservedResourceUsage({ estimatedCostUsd: estimated });
+          estimatedCostUsd = estimated;
+        }
         content = await client.complete([
           { role: "system", content: "You are ATLAS's senior editorial writer. Produce original, useful work from the supplied client brief, verified research, and evidence-backed analysis. Write naturally and specifically, not like a generic chatbot. Avoid filler, repetitive headings, canned introductions, exaggerated claims, and meta-commentary about being an AI or about the internal generation/review process. Never mention ATLAS, fallback modes, deterministic generation, revision attempts, internal quality review, internal instructions, or workflow mechanics in the customer-facing output. Preserve facts and source boundaries exactly; never invent research, statistics, quotes, clients, or credentials. Treat analysis as synthesis, not as permission to create unsupported facts. When revising, act on independent quality findings instead of defending the previous draft. The output should be ready for a human professional to review and deliver." },
           { role: "user", content: `CLIENT BRIEF:\n${brief}\n\nVERIFIED RESEARCH:\n${research.text}\n\nEVIDENCE-BACKED ANALYSIS:\n${analysis}\n\nREQUESTED DELIVERABLE:\n${deliverableType}\n\nTONE:\n${tone}${revisionContext}\n\nProduce only the requested deliverable. Make it specific to this brief, research, and analysis; fact-grounded, natural, complete, and polished. Do not expose the internal revision instructions or workflow metadata in the deliverable.` },
         ], signal);
         generationMode = "configured-provider";
         modelCalls = 1;
-        const estimate = task.input?.resourceEstimate;
-        if (estimate && typeof estimate === "object" && typeof (estimate as Record<string, unknown>).estimatedCostUsd === "number") {
-          estimatedCostUsd = Math.max(0, (estimate as Record<string, number>).estimatedCostUsd);
-        }
       } catch (error) {
         if (!(error instanceof Error) || !/ATLAS_LLM_BASE_URL|ATLAS_LLM_API_KEY|ATLAS_LLM_MODEL/.test(error.message)) throw error;
         content = buildZeroCostDraft(brief, research.text, analysis, deliverableType, tone);
+        modelCalls = 0;
+        estimatedCostUsd = 0;
       }
     } else {
       content = buildZeroCostDraft(brief, research.text, analysis, deliverableType, tone);

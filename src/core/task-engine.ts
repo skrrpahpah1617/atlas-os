@@ -7,7 +7,7 @@ import { verifyTaskResult } from "./verifier";
 import { classifyFailure } from "./failure-classifier";
 import { createMissionCheckpoint } from "./checkpoints";
 import { authorizeTaskStart, budgetExceeded, getBudgetUsage, getMissionBudget, recordTaskResourceUsage } from "./economic-governor";
-import { getObservedResourceUsage, runWithResourceContext } from "./resource-context";
+import { getObservedResourceUsage, getResourceUsageFromError, runWithResourceContext } from "./resource-context";
 import { assertAgentCanExecuteTask } from "./agent-governance";
 import { ATLAS_CONFIG } from "./config";
 
@@ -62,14 +62,7 @@ export class TaskEngine {
       task.status = "failed";
       task.nextAttemptAt = undefined;
       task.updatedAt = new Date().toISOString();
-      this.emit("task.budget_blocked", {
-        taskId: task.id,
-        missionId: task.missionId,
-        reason: budgetDecision.reason,
-        usage: budgetDecision.usage,
-        estimate: budgetDecision.estimate,
-        budget: budgetDecision.budget,
-      });
+      this.emit("task.budget_blocked", { taskId: task.id, missionId: task.missionId, reason: budgetDecision.reason, usage: budgetDecision.usage, estimate: budgetDecision.estimate, budget: budgetDecision.budget });
       return;
     }
 
@@ -94,11 +87,14 @@ export class TaskEngine {
       this.emit("agent.started", { taskId: task.id, agentId });
       const controller = new AbortController();
       const executionTask = structuredClone(task);
+      const mission = this.state.missions?.find((item) => item.id === task.missionId);
+      const budget = getMissionBudget(mission);
+      const baselineUsage = getBudgetUsage(this.state, task.missionId);
       const executionStartedAt = Date.now();
-      const observed = await runWithResourceContext(async () => {
+      const observed = await runWithResourceContext(budget, baselineUsage, async () => {
         await this.withTimeout(agent.run(executionTask, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
         return getObservedResourceUsage();
-      });
+      }, task.missionId);
       const executionRuntimeMs = Math.max(0, Date.now() - executionStartedAt);
 
       if (task.leaseToken && executionTask.leaseToken !== task.leaseToken) {
@@ -106,9 +102,8 @@ export class TaskEngine {
       }
       task.result = executionTask.result;
       recordTaskResourceUsage(task, executionRuntimeMs, observed);
-      const mission = this.state.missions?.find((item) => item.id === task.missionId);
       const actualUsage = getBudgetUsage(this.state, task.missionId);
-      const exceeded = budgetExceeded(actualUsage, getMissionBudget(mission));
+      const exceeded = budgetExceeded(actualUsage, budget);
       if (exceeded) throw new Error(`Economic governor blocked completed task: ${exceeded}.`);
 
       const verification = verifyTaskResult(task);
@@ -134,6 +129,8 @@ export class TaskEngine {
       this.emit("task.completed", { taskId: task.id, agentId, attempts: task.attempts, resourceUsage: task.resourceUsage });
       this.state.status = "idle";
     } catch (error) {
+      const observed = getResourceUsageFromError(error);
+      if (observed) recordTaskResourceUsage(task, 0, observed);
       const message = error instanceof Error ? error.message : String(error);
       const attempts = task.attempts ?? 1;
       const maxAttempts = task.maxAttempts ?? ATLAS_CONFIG.limits.defaultMaxTaskAttempts;
