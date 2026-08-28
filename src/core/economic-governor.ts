@@ -133,7 +133,7 @@ export function authorizeTaskStart(state: AtlasState, task: AtlasTask): BudgetDe
 }
 
 export function recordTaskResourceUsage(task: AtlasTask, measuredRuntimeMs = 0, observed?: Partial<ResourceUsage>): ResourceUsage {
-  const reported = normalizeResourceUsage(task.resourceUsage ?? task.result?.resourceUsage);
+  const reported = normalizeResourceUsage(task.resourceUsage);
   const measured = normalizeResourceUsage(observed);
   const usage: ResourceUsage = {
     modelCalls: Math.max(reported.modelCalls, measured.modelCalls),
