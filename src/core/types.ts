@@ -26,14 +26,14 @@ export interface ResourceUsage {
   estimatedCostUsd: number;
 }
 
-export interface MissionBudget {
+export type MissionBudget = {
   maxModelCalls: number;
   maxToolCalls: number;
   maxExternalRequests: number;
   maxRetries: number;
   maxRuntimeMs: number;
   maxEstimatedCostUsd: number;
-}
+};
 
 export interface AtlasMission {
   id: string;
@@ -75,6 +75,7 @@ export interface AtlasTask {
   input?: Record<string, unknown>;
   result?: Record<string, unknown>;
   resourceUsage?: ResourceUsage;
+  cumulativeResourceUsage?: ResourceUsage;
   attempts?: number;
   maxAttempts?: number;
   nextAttemptAt?: string;
