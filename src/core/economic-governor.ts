@@ -69,7 +69,7 @@ export function getMissionBudget(mission?: AtlasMission): MissionBudget {
     maxToolCalls: nonNegativeFinite(budget.maxToolCalls),
     maxExternalRequests: nonNegativeFinite(budget.maxExternalRequests),
     maxRetries: nonNegativeFinite(budget.maxRetries),
-    maxRuntimeMs: nonNegativeFinite(budget.maxRuntimeMs),
+    runtimeMs: nonNegativeFinite(budget.maxRuntimeMs),
     maxEstimatedCostUsd: nonNegativeFinite(budget.maxEstimatedCostUsd),
   };
 }
@@ -158,16 +158,10 @@ export function authorizeTaskStart(state: AtlasState, task: AtlasTask): BudgetDe
 }
 
 export function recordTaskResourceUsage(task: AtlasTask, measuredRuntimeMs = 0, observed?: Partial<ResourceUsage>): ResourceUsage {
-  const reportedFromTask = normalizeResourceUsage(task.resourceUsage);
-  const reportedFromResult = normalizeResourceUsage(task.result?.resourceUsage);
-  const reported: ResourceUsage = {
-    modelCalls: Math.max(reportedFromTask.modelCalls, reportedFromResult.modelCalls),
-    toolCalls: Math.max(reportedFromTask.toolCalls, reportedFromResult.toolCalls),
-    externalRequests: Math.max(reportedFromTask.externalRequests, reportedFromResult.externalRequests),
-    retries: Math.max(reportedFromTask.retries, reportedFromResult.retries),
-    runtimeMs: Math.max(reportedFromTask.runtimeMs, reportedFromResult.runtimeMs),
-    estimatedCostUsd: Math.max(reportedFromTask.estimatedCostUsd, reportedFromResult.estimatedCostUsd),
-  };
+  // resourceUsage is per-attempt compatibility data. When a result exists, it is
+  // authoritative for the current attempt; never reuse the previous attempt's
+  // task.resourceUsage as the next attempt's reported usage.
+  const reported = normalizeResourceUsage(task.result?.resourceUsage ?? task.resourceUsage);
   const measured = normalizeResourceUsage(observed);
   const measuredRuntime = nonNegativeFinite(measuredRuntimeMs);
   const attemptUsage: ResourceUsage = {
