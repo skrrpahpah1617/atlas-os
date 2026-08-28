@@ -35,15 +35,28 @@ function requiredResearchSources(brief: AtlasProjectBrief): ResearchRequirement 
   return { minimum: matches.reduce((minimum, match) => Math.max(minimum, Number(match[1])), 1), independent: matches.some((match) => Boolean(match[2])) };
 }
 
-function sourceOrigin(url: string): string {
-  try { return new URL(url).origin.toLowerCase(); } catch { return url.trim().toLowerCase(); }
+const COMMON_SECOND_LEVEL_PUBLIC_SUFFIXES = new Set([
+  "co.uk", "org.uk", "ac.uk", "gov.uk", "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp",
+  "co.in", "firm.in", "net.in", "org.in", "gen.in", "ind.in", "co.nz", "org.nz", "net.nz",
+  "com.au", "net.au", "org.au", "edu.au", "gov.au", "co.za", "com.br", "com.cn", "com.sg",
+]);
+
+export function sourceIdentity(url: string): string {
+  try {
+    const hostname = new URL(url).hostname.trim().toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+    if (!hostname) return "";
+    const labels = hostname.split(".").filter(Boolean);
+    if (labels.length <= 2) return hostname;
+    const suffix = labels.slice(-2).join(".");
+    return COMMON_SECOND_LEVEL_PUBLIC_SUFFIXES.has(suffix) ? labels.slice(-3).join(".") : labels.slice(-2).join(".");
+  } catch { return ""; }
 }
 
 function assertResearchSufficiency(brief: AtlasProjectBrief, research: AtlasTask): void {
   const requirement = requiredResearchSources(brief);
   const sources = Array.isArray(research.result?.sources) ? research.result.sources as Array<{ url?: unknown }> : [];
   const uniqueSources = new Set(sources.map((source) => typeof source.url === "string" ? source.url.trim() : "").filter(Boolean));
-  const independentSources = new Set([...uniqueSources].map(sourceOrigin));
+  const independentSources = new Set([...uniqueSources].map(sourceIdentity).filter(Boolean));
   const count = requirement.independent ? independentSources.size : uniqueSources.size;
   if (count < requirement.minimum) {
     const unit = requirement.independent ? "independent source domain(s)" : "distinct source(s)";
