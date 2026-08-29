@@ -11,9 +11,20 @@ const ZERO_USAGE: ResourceUsage = {
 };
 
 const storage = new AsyncLocalStorage<ResourceUsage>();
+const failedExecutionUsage = new WeakMap<object, ResourceUsage>();
 
 export function runWithResourceContext<T>(operation: () => Promise<T>): Promise<T> {
-  return storage.run({ ...ZERO_USAGE }, operation);
+  return storage.run({ ...ZERO_USAGE }, async () => {
+    try {
+      return await operation();
+    } catch (error) {
+      if (error && (typeof error === "object" || typeof error === "function")) {
+        const usage = storage.getStore();
+        if (usage) failedExecutionUsage.set(error, { ...usage });
+      }
+      throw error;
+    }
+  });
 }
 
 export function recordObservedResourceUsage(delta: Partial<ResourceUsage>): void {
@@ -30,5 +41,11 @@ export function recordObservedResourceUsage(delta: Partial<ResourceUsage>): void
 
 export function getObservedResourceUsage(): ResourceUsage | undefined {
   const usage = storage.getStore();
+  return usage ? { ...usage } : undefined;
+}
+
+export function getFailedExecutionResourceUsage(error: unknown): ResourceUsage | undefined {
+  if (!error || (typeof error !== "object" && typeof error !== "function")) return undefined;
+  const usage = failedExecutionUsage.get(error);
   return usage ? { ...usage } : undefined;
 }
