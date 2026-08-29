@@ -65,10 +65,10 @@ async function run(): Promise<void> {
   state.tasks.push(retrying);
   assert.equal(getBudgetUsage(state, mission.id).retries, 3, "attempt history must count against the retry allowance");
 
-  const measuredRuntimeTask = task({ result: { resourceUsage: { modelCalls: 0, toolCalls: 0, externalRequests: 0, retries: 0, runtimeMs: 25, estimatedCostUsd: 0 } } });
+  const measuredRuntimeTask = task({ resourceUsage: { modelCalls: 0, toolCalls: 0, externalRequests: 0, retries: 0, runtimeMs: 25, estimatedCostUsd: 0 } });
   const measuredUsage = recordTaskResourceUsage(measuredRuntimeTask, 80);
   assert.equal(measuredUsage.runtimeMs, 80, "measured runtime must be recorded even when the agent under-reports it");
-  const overReportedRuntimeTask = task({ result: { resourceUsage: { modelCalls: 0, toolCalls: 0, externalRequests: 0, retries: 0, runtimeMs: 120, estimatedCostUsd: 0 } } });
+  const overReportedRuntimeTask = task({ resourceUsage: { modelCalls: 0, toolCalls: 0, externalRequests: 0, retries: 0, runtimeMs: 120, estimatedCostUsd: 0 } });
   assert.equal(recordTaskResourceUsage(overReportedRuntimeTask, 80).runtimeMs, 120, "agent-reported runtime must not be reduced by a lower measured value");
 
   assert.equal(classifyFailure(new Error("Economic governor blocked task: model calls budget exceeded (1 > 0)."), freeTask).class, "budget");
