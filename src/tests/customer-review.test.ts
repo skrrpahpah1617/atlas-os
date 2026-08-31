@@ -127,7 +127,7 @@ async function run(): Promise<void> {
       evidenceReferences: [1, 2],
       evidenceCount: 2,
     },
-    content: "# Market report\n\nThis evidence-backed report compares competitor pricing for the business decision maker and provides actionable recommendations.\n\n## Findings\n[Evidence 1] Competitor One pricing starts at $100 per month.\n[Evidence 2] Competitor Two pricing starts at $120 per month.\n\nThe observed pricing differs between the two cited competitors. Source: source-a.example/pricing and source-b.example/pricing.",
+    content: "# Market report\n\nThis evidence-backed report identifies market signals and provides actionable recommendations for the business decision maker, while comparing competitor pricing.\n\n## Findings\n[Evidence 1] Competitor One pricing starts at $100 per month.\n[Evidence 2] Competitor Two pricing starts at $120 per month.\n\nThe observed pricing differs between the two cited competitors. Source: source-a.example/pricing and source-b.example/pricing.",
   });
   assert.equal(numericAnalysisEvidence.passed, true, "evidence-number metadata in analysis findings must not be treated as an unsupported factual number");
 
