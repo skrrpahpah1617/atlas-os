@@ -12,7 +12,7 @@ const INTERNAL_PROCESS_PATTERNS = [/\b(?:ATLAS|internal workflow|internal instru
 const HIGH_RISK_CLAIM_PATTERNS = [/\b\d+(?:\.\d+)?\s*%/i, /(?:\$|₹|€|£)\s?\d/i, /\b(?:revenue|customers?|users?|market size|growth rate|conversion rate|market share)\b/i, /\b(?:guarantee|guaranteed|proves?|proven|best|largest|leading|always|never)\b/i];
 const ACTION_WORDS = /\b(?:recommend|recommendation|should|next step|prioritize|implement|consider|evaluate|test|decide|avoid|use|target|measure)\b/i;
 const CONFLICT_QUALIFIERS = /\b(?:conflict|conflicting|disagree|disagreement|different sources|sources differ|range|ranged|between|varies|variation|reported (?:at|as)|respectively)\b/i;
-const EVIDENCE_DEPENDENT = /\b(?:price|pricing|cost|revenue|customer|user|market|growth|conversion|share|competitor|comparison|compare|feature|specification|rate|statistic|percentage|number|data|factual|evidence|source|research|recommend)\b/i;
+const EVIDENCE_DEPENDENT = /\b(?:price|pricing|cost|revenue|customer|user|market|growth|conversion|share|competitor|comparison|compare|feature|specification|rate|statistic|percentage|number|data|factual|research)\b/i;
 
 function tokens(value: string): string[] { return value.toLowerCase().replace(/https?:\/\/[^\s)]+/g, " ").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((token) => token.length >= 4 && !STOP_WORDS.has(token)); }
 function coverage(expected: string, content: string): number { const required = [...new Set(tokens(expected))]; if (required.length === 0) return 1; const body = new Set(tokens(content)); return required.filter((token) => body.has(token)).length / required.length; }
