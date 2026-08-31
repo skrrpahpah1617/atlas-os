@@ -82,8 +82,13 @@ function evidenceSupports(text: string, evidence: EvidenceItem[]): number[] {
   });
 }
 
+function claimNumbers(text: string): string[] {
+  const withoutEvidenceLabels = text.replace(/^\s*(?:\[\s*Evidence\s+\d+\s*\]|\d+[.)])\s*/i, "");
+  return withoutEvidenceLabels.match(/\d+(?:\.\d+)?/g) ?? [];
+}
+
 function highRiskClaimSupported(text: string, evidence: EvidenceItem[]): boolean {
-  const numbers: string[] = text.match(/\d+(?:\.\d+)?/g) ?? [];
+  const numbers = claimNumbers(text);
   const hasCurrency = /(?:\$|₹|€|£)\s?\d/i.test(text);
   const numericClaim = /\b\d+(?:\.\d+)?\s*%/i.test(text) || hasCurrency;
   if (numericClaim && CONFLICT_QUALIFIERS.test(text) && numbers.length > 1) {
