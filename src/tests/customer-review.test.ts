@@ -112,6 +112,25 @@ async function run(): Promise<void> {
   });
   assert.equal(presentedNumericEvidence.passed, true, "presented verified numeric evidence must not be mistaken for unsupported or conflicting customer claims");
 
+  const numericAnalysisEvidence = reviewAsCustomer({
+    brief,
+    evidence: [
+      { source: "https://source-a.example/pricing", observation: "Competitor One pricing starts at $100 per month.", relevance: "pricing" },
+      { source: "https://source-b.example/pricing", observation: "Competitor Two pricing starts at $120 per month.", relevance: "pricing" },
+    ],
+    analysis: {
+      summary: "Verified analysis",
+      findings: [
+        "[Evidence 1] Competitor One pricing starts at $100 per month.",
+        "[Evidence 2] Competitor Two pricing starts at $120 per month.",
+      ],
+      evidenceReferences: [1, 2],
+      evidenceCount: 2,
+    },
+    content: "# Market report\n\nThis evidence-backed report compares competitor pricing for the business decision maker and provides actionable recommendations.\n\n## Findings\n[Evidence 1] Competitor One pricing starts at $100 per month.\n[Evidence 2] Competitor Two pricing starts at $120 per month.\n\nThe observed pricing differs between the two cited competitors. Source: source-a.example/pricing and source-b.example/pricing.",
+  });
+  assert.equal(numericAnalysisEvidence.passed, true, "evidence-number metadata in analysis findings must not be treated as an unsupported factual number");
+
   const generic = reviewAsCustomer({
     brief,
     evidence,
