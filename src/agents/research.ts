@@ -27,6 +27,31 @@ function buildFindings(text: string): string[] {
   return findings;
 }
 
+function briefTokens(brief: AtlasProjectBrief): Set<string> {
+  const text = [brief.objective, ...brief.requirements, ...brief.successCriteria].join(" ").toLowerCase();
+  return new Set(text.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((token) => token.length >= 4));
+}
+
+function buildSourceGroundedFindings(text: string, brief: AtlasProjectBrief): string[] {
+  const terms = briefTokens(brief);
+  const materialFactPattern = /(?:[$₹€£]\s?\d|\b\d+(?:\.\d+)?\s*%|\b\d+(?:\.\d+)?\s*(?:per month|\/month|per year|\/year|million|billion|users?|customers?|employees?)\b)/i;
+  const signalPattern = /\b(?:pricing|price|plans?|services?|solutions?|features?|specifications?|contact|book|quote|demo|consult|automation|workflow|integration|ai|artificial intelligence|market|revenue|growth|conversion|share|competitor|comparison)\b/i;
+  const sentences = text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((sentence) => sentence.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+
+  const grounded = sentences.filter((sentence) => {
+    const normalized = sentence.toLowerCase();
+    const hasBriefTerm = [...terms].some((term) => normalized.includes(term));
+    return hasBriefTerm || materialFactPattern.test(sentence) || signalPattern.test(sentence);
+  });
+
+  const selected = [...new Set(grounded)].slice(0, 12);
+  if (selected.length > 0) return selected;
+  return [...new Set(sentences)].slice(0, 3);
+}
+
 interface ResearchSource {
   url: string;
   title: string;
@@ -102,7 +127,7 @@ async function runBriefResearch(
   for (const url of urls) {
     try {
       const page = await fetchPage(url, signal);
-      const observations = buildFindings(page.text);
+      const observations = buildSourceGroundedFindings(page.text, brief);
       sources.push({ url: page.url, title: page.title, excerpt: page.text.slice(0, 1_500), observations });
     } catch (error) {
       sourceErrors.push(`${url}: ${error instanceof Error ? error.message : String(error)}`);
