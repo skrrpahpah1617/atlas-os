@@ -115,15 +115,15 @@ function numericValues(text: string): string[] {
 }
 
 function conflictingEvidenceForClaim(text: string, evidence: EvidenceItem[]): boolean {
-  const claimNumbers = numericValues(text);
-  if (claimNumbers.length === 0 || CONFLICT_QUALIFIERS.test(text)) return false;
+  const claimNumericValues = claimNumbers(text);
+  if (claimNumericValues.length === 0 || CONFLICT_QUALIFIERS.test(text)) return false;
 
   const relevant = evidence.filter((item) => {
     const observation = typeof item.observation === "string" ? item.observation : "";
     if (!observation.trim()) return false;
     const observationNumbers = numericValues(observation);
     if (observationNumbers.length === 0) return false;
-    return coverage(observation, text) >= 0.35 || observationNumbers.some((value) => claimNumbers.includes(value));
+    return coverage(observation, text) >= 0.35 || observationNumbers.some((value) => claimNumericValues.includes(value));
   });
 
   if (relevant.length < 2) return false;
@@ -132,7 +132,7 @@ function conflictingEvidenceForClaim(text: string, evidence: EvidenceItem[]): bo
 
   const claimIsSupportedByOne = relevant.some((item) => {
     const observationNumbers = numericValues(item.observation ?? "");
-    return claimNumbers.every((number) => observationNumbers.includes(number));
+    return claimNumericValues.every((number) => observationNumbers.includes(number));
   });
   return claimIsSupportedByOne;
 }
