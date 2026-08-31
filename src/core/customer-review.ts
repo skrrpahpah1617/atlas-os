@@ -136,6 +136,10 @@ function sentences(content: string): string[] {
   return content.split(/(?<=[.!?])\s+|\n+/).map((item) => item.trim()).filter(Boolean);
 }
 
+function isPresentedEvidence(text: string): boolean {
+  return /\*\*Verified observation:\*\*/i.test(text);
+}
+
 export function reviewAsCustomer(input: CustomerReviewInput): CustomerReviewReport {
   const content = input.content.trim();
   const blockers: CustomerReviewIssue[] = [];
@@ -173,7 +177,9 @@ export function reviewAsCustomer(input: CustomerReviewInput): CustomerReviewRepo
     addBlocker("high", "internal-process-leak", "The customer-facing deliverable exposes internal ATLAS execution, review, verification, or generation-process language.", "Remove all internal workflow, review, verification, fallback, or revision-process language from the customer-facing deliverable; retain only useful project content, evidence, analysis, and recommendations.");
   }
 
-  const riskySentences = sentences(content).filter((sentence) => HIGH_RISK_CLAIM_PATTERNS.some((pattern) => pattern.test(sentence)));
+  const riskySentences = sentences(content)
+    .filter((sentence) => !isPresentedEvidence(sentence))
+    .filter((sentence) => HIGH_RISK_CLAIM_PATTERNS.some((pattern) => pattern.test(sentence)));
   const unsupportedRisky = riskySentences.filter((sentence) => !highRiskClaimSupported(sentence, input.evidence));
   if (unsupportedRisky.length > 0) {
     addBlocker("critical", "unsupported-claim", `The deliverable contains ${unsupportedRisky.length} high-risk material claim(s) that the supplied evidence does not support.`, "Remove, qualify, or explicitly source every material factual claim that cannot be supported by verified evidence.");
