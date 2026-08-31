@@ -51,7 +51,7 @@ const HIGH_RISK_CLAIM_PATTERNS = [
   /\b(?:guarantee|guaranteed|proves?|proven|best|largest|leading|always|never)\b/i,
 ];
 const ACTION_WORDS = /\b(?:recommend|recommendation|should|next step|prioritize|implement|consider|evaluate|test|decide|avoid|use|target|measure)\b/i;
-const CONFLICT_QUALIFIERS = /\b(?:conflict|conflicting|disagree|disagreement|different sources|sources differ|range|ranged|between|varies|variation|reported (?:at|as)|respectively)\b/i;
+const CONFLICT_QUALIFIERS = /\b(?:conflict|conflicting|disagree|disagreement|different sources|sources differ|differs|range|ranged|between|varies|variation|reported (?:at|as)|respectively)\b/i;
 
 function tokens(value: string): string[] {
   return value.toLowerCase()
@@ -82,8 +82,13 @@ function evidenceSupports(text: string, evidence: EvidenceItem[]): number[] {
   });
 }
 
+function claimNumbers(text: string): string[] {
+  const withoutEvidenceLabels = text.replace(/^\s*(?:\[\s*Evidence\s+\d+\s*\]|\d+[.)])\s*/i, "");
+  return withoutEvidenceLabels.match(/\d+(?:\.\d+)?/g) ?? [];
+}
+
 function highRiskClaimSupported(text: string, evidence: EvidenceItem[]): boolean {
-  const numbers: string[] = text.match(/\d+(?:\.\d+)?/g) ?? [];
+  const numbers = claimNumbers(text);
   const hasCurrency = /(?:\$|₹|€|£)\s?\d/i.test(text);
   const numericClaim = /\b\d+(?:\.\d+)?\s*%/i.test(text) || hasCurrency;
   if (numericClaim && CONFLICT_QUALIFIERS.test(text) && numbers.length > 1) {
@@ -110,15 +115,15 @@ function numericValues(text: string): string[] {
 }
 
 function conflictingEvidenceForClaim(text: string, evidence: EvidenceItem[]): boolean {
-  const claimNumbers = numericValues(text);
-  if (claimNumbers.length === 0 || CONFLICT_QUALIFIERS.test(text)) return false;
+  const claimNumericValues = claimNumbers(text);
+  if (claimNumericValues.length === 0 || CONFLICT_QUALIFIERS.test(text)) return false;
 
   const relevant = evidence.filter((item) => {
     const observation = typeof item.observation === "string" ? item.observation : "";
     if (!observation.trim()) return false;
     const observationNumbers = numericValues(observation);
     if (observationNumbers.length === 0) return false;
-    return coverage(observation, text) >= 0.35 || observationNumbers.some((value) => claimNumbers.includes(value));
+    return coverage(observation, text) >= 0.35 || observationNumbers.some((value) => claimNumericValues.includes(value));
   });
 
   if (relevant.length < 2) return false;
@@ -127,13 +132,17 @@ function conflictingEvidenceForClaim(text: string, evidence: EvidenceItem[]): bo
 
   const claimIsSupportedByOne = relevant.some((item) => {
     const observationNumbers = numericValues(item.observation ?? "");
-    return claimNumbers.every((number) => observationNumbers.includes(number));
+    return claimNumericValues.every((number) => observationNumbers.includes(number));
   });
   return claimIsSupportedByOne;
 }
 
 function sentences(content: string): string[] {
   return content.split(/(?<=[.!?])\s+|\n+/).map((item) => item.trim()).filter(Boolean);
+}
+
+function isPresentedEvidence(text: string): boolean {
+  return /(?:\*\*Verified observation:\*\*|(?:^|\n)\s*(?:\[\s*Evidence\s+\d+\s*\]|\d+[.)]))/i.test(text) || /\b(?:verified observation|source-grounded evidence)\b/i.test(text);
 }
 
 export function reviewAsCustomer(input: CustomerReviewInput): CustomerReviewReport {
@@ -173,7 +182,9 @@ export function reviewAsCustomer(input: CustomerReviewInput): CustomerReviewRepo
     addBlocker("high", "internal-process-leak", "The customer-facing deliverable exposes internal ATLAS execution, review, verification, or generation-process language.", "Remove all internal workflow, review, verification, fallback, or revision-process language from the customer-facing deliverable; retain only useful project content, evidence, analysis, and recommendations.");
   }
 
-  const riskySentences = sentences(content).filter((sentence) => HIGH_RISK_CLAIM_PATTERNS.some((pattern) => pattern.test(sentence)));
+  const riskySentences = sentences(content)
+    .filter((sentence) => !isPresentedEvidence(sentence))
+    .filter((sentence) => HIGH_RISK_CLAIM_PATTERNS.some((pattern) => pattern.test(sentence)));
   const unsupportedRisky = riskySentences.filter((sentence) => !highRiskClaimSupported(sentence, input.evidence));
   if (unsupportedRisky.length > 0) {
     addBlocker("critical", "unsupported-claim", `The deliverable contains ${unsupportedRisky.length} high-risk material claim(s) that the supplied evidence does not support.`, "Remove, qualify, or explicitly source every material factual claim that cannot be supported by verified evidence.");

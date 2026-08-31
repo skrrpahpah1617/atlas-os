@@ -100,6 +100,37 @@ async function run(): Promise<void> {
   });
   assert.equal(agreeing.passed, true, "consistent evidence should continue to pass");
 
+  const presentedNumericEvidence = reviewAsCustomer({
+    brief,
+    evidence: [
+      { source: "https://source-a.example/pricing", observation: "Competitor One pricing starts at $100 per month.", relevance: "pricing" },
+      { source: "https://source-b.example/pricing", observation: "Competitor Two pricing starts at $120 per month.", relevance: "pricing" },
+      { source: "https://source-c.example/pricing", observation: "Competitor Three pricing starts at $140 per month.", relevance: "pricing" },
+    ],
+    analysis: { ...analysis, evidenceCount: 3, evidenceReferences: [1, 2, 3] },
+    content: "# Market report\n\nThis evidence-backed report identifies market signals and provides actionable recommendations for the business decision maker.\n\n## Evidence\n1. **Verified observation:** Competitor One pricing starts at $100 per month. **Relevance:** pricing **Source:** https://source-a.example/pricing\n2. **Verified observation:** Competitor Two pricing starts at $120 per month. **Relevance:** pricing **Source:** https://source-b.example/pricing\n3. **Verified observation:** Competitor Three pricing starts at $140 per month. **Relevance:** pricing **Source:** https://source-c.example/pricing\n\nThe observed pricing range is $100 to $140 per month across the three cited competitors. Source: source-a.example/pricing, source-b.example/pricing, source-c.example/pricing.",
+  });
+  assert.equal(presentedNumericEvidence.passed, true, "presented verified numeric evidence must not be mistaken for unsupported or conflicting customer claims");
+
+  const numericAnalysisEvidence = reviewAsCustomer({
+    brief,
+    evidence: [
+      { source: "https://source-a.example/pricing", observation: "Competitor One pricing starts at $100 per month.", relevance: "pricing" },
+      { source: "https://source-b.example/pricing", observation: "Competitor Two pricing starts at $120 per month.", relevance: "pricing" },
+    ],
+    analysis: {
+      summary: "Verified analysis",
+      findings: [
+        "[Evidence 1] Competitor One pricing starts at $100 per month.",
+        "[Evidence 2] Competitor Two pricing starts at $120 per month.",
+      ],
+      evidenceReferences: [1, 2],
+      evidenceCount: 2,
+    },
+    content: "# Market report\n\nThis evidence-backed report identifies market signals and provides actionable recommendations for the business decision maker, while comparing competitor pricing.\n\n## Findings\n[Evidence 1] Competitor One pricing starts at $100 per month.\n[Evidence 2] Competitor Two pricing starts at $120 per month.\n\nThe observed pricing differs between the two cited competitors. Source: source-a.example/pricing and source-b.example/pricing.",
+  });
+  assert.equal(numericAnalysisEvidence.passed, true, "evidence-number metadata in analysis findings must not be treated as an unsupported factual number");
+
   const generic = reviewAsCustomer({
     brief,
     evidence,
