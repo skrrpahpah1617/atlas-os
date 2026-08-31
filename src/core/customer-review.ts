@@ -51,7 +51,7 @@ const HIGH_RISK_CLAIM_PATTERNS = [
   /\b(?:guarantee|guaranteed|proves?|proven|best|largest|leading|always|never)\b/i,
 ];
 const ACTION_WORDS = /\b(?:recommend|recommendation|should|next step|prioritize|implement|consider|evaluate|test|decide|avoid|use|target|measure)\b/i;
-const CONFLICT_QUALIFIERS = /\b(?:conflict|conflicting|disagree|disagreement|different sources|sources differ|range|ranged|between|varies|variation|reported (?:at|as)|respectively)\b/i;
+const CONFLICT_QUALIFIERS = /\b(?:conflict|conflicting|disagree|disagreement|different sources|sources differ|differs|range|ranged|between|varies|variation|reported (?:at|as)|respectively)\b/i;
 
 function tokens(value: string): string[] {
   return value.toLowerCase()
