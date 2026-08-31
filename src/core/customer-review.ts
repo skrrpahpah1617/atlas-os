@@ -142,7 +142,7 @@ function sentences(content: string): string[] {
 }
 
 function isPresentedEvidence(text: string): boolean {
-  return /(?:\*\*Verified observation:\*\*|^\s*(?:\[\s*Evidence\s+\d+\s*\]|\d+[.)]))/i.test(text);
+  return /(?:\*\*Verified observation:\*\*|^\s*(?:\[\s*Evidence\s+\d+\s*\]|\d+[.)]))/i.test(text) || /\b(?:verified observation|source-grounded evidence)\b/i.test(text);
 }
 
 export function reviewAsCustomer(input: CustomerReviewInput): CustomerReviewReport {
