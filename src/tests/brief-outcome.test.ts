@@ -2,9 +2,18 @@ import assert from "node:assert/strict";
 import { AtlasCore } from "../core/atlas";
 import { agentRegistry } from "../agents";
 import { createResearchAgent, researchAgent } from "../agents/research";
-import { runBriefOutcomeWorkflow } from "../workflows/brief-outcome";
+import { runBriefOutcomeWorkflow, canonicalSourceIdentity } from "../workflows/brief-outcome";
 
 async function runOutcomeWorkflowTests(): Promise<void> {
+  assert.equal(canonicalSourceIdentity("https://example.com/a"), "example.com");
+  assert.equal(canonicalSourceIdentity("http://example.com:8080/b"), "example.com");
+  assert.equal(canonicalSourceIdentity("https://www.example.com/c"), "example.com");
+  assert.equal(canonicalSourceIdentity("https://research.example.com/d"), "example.com");
+  assert.equal(canonicalSourceIdentity("https://pricing.example.com/e"), "example.com");
+  assert.equal(canonicalSourceIdentity("https://research.example.co.uk/a"), "example.co.uk");
+  assert.equal(canonicalSourceIdentity("https://www.example.co.uk/b"), "example.co.uk");
+  assert.notEqual(canonicalSourceIdentity("https://example.com/a"), canonicalSourceIdentity("https://other.example/a"));
+
   const previousSearchUrls = process.env.ATLAS_SEARXNG_URLS;
   let failSearch = false;
 

@@ -35,15 +35,32 @@ function requiredResearchSources(brief: AtlasProjectBrief): ResearchRequirement 
   return { minimum: matches.reduce((minimum, match) => Math.max(minimum, Number(match[1])), 1), independent: matches.some((match) => Boolean(match[2])) };
 }
 
-function sourceOrigin(url: string): string {
-  try { return new URL(url).origin.toLowerCase(); } catch { return url.trim().toLowerCase(); }
+const COMMON_SECOND_LEVEL_SUFFIXES = new Set([
+  "co.uk", "org.uk", "ac.uk", "gov.uk", "co.jp", "ne.jp", "or.jp", "com.au", "net.au", "org.au",
+  "com.br", "com.cn", "com.hk", "com.sg", "co.in", "co.nz", "co.za",
+]);
+
+export function canonicalSourceIdentity(url: string): string {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+    if (!hostname) return "";
+    const labels = hostname.split(".").filter(Boolean);
+    if (labels.length <= 2) return labels.join(".");
+    if (labels[labels.length - 2] && labels[labels.length - 1]) {
+      const suffix = `${labels[labels.length - 2]}.${labels[labels.length - 1]}`;
+      if (COMMON_SECOND_LEVEL_SUFFIXES.has(suffix) && labels.length >= 3) return labels.slice(-3).join(".");
+    }
+    return labels.slice(-2).join(".");
+  } catch {
+    return "";
+  }
 }
 
 function assertResearchSufficiency(brief: AtlasProjectBrief, research: AtlasTask): void {
   const requirement = requiredResearchSources(brief);
   const sources = Array.isArray(research.result?.sources) ? research.result.sources as Array<{ url?: unknown }> : [];
   const uniqueSources = new Set(sources.map((source) => typeof source.url === "string" ? source.url.trim() : "").filter(Boolean));
-  const independentSources = new Set([...uniqueSources].map(sourceOrigin));
+  const independentSources = new Set([...uniqueSources].map(canonicalSourceIdentity).filter(Boolean));
   const count = requirement.independent ? independentSources.size : uniqueSources.size;
   if (count < requirement.minimum) {
     const unit = requirement.independent ? "independent source domain(s)" : "distinct source(s)";
