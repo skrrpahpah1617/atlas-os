@@ -116,7 +116,7 @@ export class TaskEngine {
       const exceeded = budgetExceeded(actualUsage, getMissionBudget(mission));
       if (exceeded) throw new Error(`Economic governor blocked completed task: ${exceeded}`);
 
-      const verification = verifyTaskResult(task);
+      const verification = verifyTaskResult(task, this.state);
       if (!verification.ok) {
         this.emit("task.verification_failed", { taskId: task.id, agentId, reason: verification.reason });
         throw new Error(`Task result verification failed: ${verification.reason}`);
