@@ -51,6 +51,32 @@ async function run(): Promise<void> {
     estimatedCostUsd: 0,
   }, "failed executions must preserve authoritative observed usage");
 
+  const boundaryError = new Error("must not execute beyond budget");
+  await assert.rejects(
+    runWithResourceContext(async () => {
+      recordObservedResourceUsage({ externalRequests: 1 });
+      throw boundaryError;
+    }, { externalRequests: 1 }),
+    boundaryError,
+  );
+
+  await assert.rejects(
+    runWithResourceContext(async () => {
+      recordObservedResourceUsage({ externalRequests: 1 });
+      recordObservedResourceUsage({ externalRequests: 1 });
+    }, { externalRequests: 1 }),
+    /resource budget exceeded at consumption boundary/,
+  );
+  const boundaryFailure = new Error("boundary failure");
+  await assert.rejects(
+    runWithResourceContext(async () => {
+      recordObservedResourceUsage({ externalRequests: 1 });
+      throw boundaryFailure;
+    }, { externalRequests: 1 }),
+    boundaryFailure,
+  );
+  assert.equal(getFailedExecutionResourceUsage(boundaryFailure)?.externalRequests, 1, "a blocked consumption attempt must not inflate authoritative usage");
+
   const measuredTask = task();
   const firstUsage = recordTaskResourceUsage(measuredTask, 25, observed);
   assert.equal(firstUsage.toolCalls, 2, "observed tool calls must override lower reported usage");
