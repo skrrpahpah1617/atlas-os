@@ -9,6 +9,24 @@ function sameJson(left: unknown, right: unknown): boolean {
   try { return JSON.stringify(left) === JSON.stringify(right); } catch { return false; }
 }
 
+function comparableGate(value: unknown): unknown {
+  if (!value || typeof value !== "object") return value;
+  const clone = structuredClone(value) as Record<string, unknown>;
+  delete clone.evaluatedAt;
+  delete clone.reviewedAt;
+  const review = clone.adversarialReview;
+  if (review && typeof review === "object") {
+    const reviewClone = review as Record<string, unknown>;
+    delete reviewClone.reviewedAt;
+    clone.adversarialReview = reviewClone;
+  }
+  return clone;
+}
+
+function sameGate(left: unknown, right: unknown): boolean {
+  return sameJson(comparableGate(left), comparableGate(right));
+}
+
 function findDependency(state: AtlasState | undefined, task: AtlasTask, kind: AtlasTask["kind"]): AtlasTask | undefined {
   if (!state) return undefined;
   return (task.dependsOnTaskIds ?? [])
@@ -97,8 +115,8 @@ export function verifyTaskResult(task: AtlasTask, state?: AtlasState): Verificat
     const recomputedReview = reviewAsCustomer({ brief: brief as Parameters<typeof reviewAsCustomer>[0]["brief"], content: writerContent, evidence: evidence as Parameters<typeof reviewAsCustomer>[0]["evidence"], analysis: analysisPackage });
     const expectedGate = { ...recomputedQuality, passed: recomputedQuality.passed && recomputedReview.passed, blockers: [...recomputedQuality.blockers, ...recomputedReview.blockers.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))], warnings: [...recomputedQuality.warnings, ...recomputedReview.warnings.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))], revisionInstructions: [...new Set([...recomputedQuality.revisionInstructions, ...recomputedReview.revisionInstructions])], adversarialReview: recomputedReview };
     if (!authoritativeGate || typeof authoritativeGate !== "object") return { ok: false, reason: "Delivery cannot be verified without an authoritative core workflow quality gate." };
-    if (!sameJson(authoritativeGate, expectedGate)) return { ok: false, reason: "Delivery quality gate does not match a fresh deterministic verification of the authoritative writer lineage." };
-    if (!qualityGate || typeof qualityGate !== "object" || !sameJson(qualityGate, expectedGate)) return { ok: false, reason: "Delivery result quality gate does not match the independently recomputed authoritative gate." };
+    if (!sameGate(authoritativeGate, expectedGate)) return { ok: false, reason: "Delivery quality gate does not match a fresh deterministic verification of the authoritative writer lineage." };
+    if (!qualityGate || typeof qualityGate !== "object" || !sameGate(qualityGate, expectedGate)) return { ok: false, reason: "Delivery result quality gate does not match the independently recomputed authoritative gate." };
     const qualityReport = expectedGate as { passed?: unknown; blockers?: unknown; adversarialReview?: { passed?: unknown } };
     if (qualityReport.passed !== true) return { ok: false, reason: "Delivery cannot be verified without a passing customer quality gate." };
     if (!Array.isArray(qualityReport.blockers) || qualityReport.blockers.length > 0) return { ok: false, reason: "Delivery quality report contains blocking defects." };
