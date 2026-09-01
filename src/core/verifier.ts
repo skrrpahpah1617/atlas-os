@@ -1,5 +1,7 @@
 import { createDeliveryArtifact } from "./delivery";
-import type { AtlasTask } from "./types";
+import { evaluateDeliverable } from "./quality-gate";
+import { reviewAsCustomer } from "./customer-review";
+import type { AtlasState, AtlasTask } from "./types";
 
 export interface VerificationResult { ok: boolean; reason?: string; }
 
@@ -7,7 +9,14 @@ function sameJson(left: unknown, right: unknown): boolean {
   try { return JSON.stringify(left) === JSON.stringify(right); } catch { return false; }
 }
 
-export function verifyTaskResult(task: AtlasTask): VerificationResult {
+function findDependency(state: AtlasState | undefined, task: AtlasTask, kind: AtlasTask["kind"]): AtlasTask | undefined {
+  if (!state) return undefined;
+  return (task.dependsOnTaskIds ?? [])
+    .map((id) => state.tasks.find((candidate) => candidate.id === id))
+    .find((candidate) => candidate?.kind === kind && candidate.status === "completed");
+}
+
+export function verifyTaskResult(task: AtlasTask, state?: AtlasState): VerificationResult {
   if (!task.result || typeof task.result !== "object") return { ok: false, reason: "Agent completed without a structured result." };
   if (task.result.status !== "completed") return { ok: false, reason: `Agent result status must be completed, received ${JSON.stringify(task.result.status)}.` };
   if (typeof task.result.summary !== "string" || !task.result.summary.trim()) return { ok: false, reason: "Agent result is missing a non-empty summary." };
@@ -70,10 +79,27 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     const artifact = task.result.artifact;
     const qualityGate = task.result.qualityGate;
     const authoritativeGate = task.input?.qualityGate;
+    if (!state) return { ok: false, reason: "Delivery verification requires authoritative state for provenance validation." };
+    const writerTask = findDependency(state, task, "content-generation");
+    if (!writerTask) return { ok: false, reason: "Delivery cannot be verified without a completed authoritative writer dependency." };
+    const writerContent = writerTask.result?.content;
+    if (typeof writerContent !== "string" || !writerContent.trim()) return { ok: false, reason: "Delivery cannot be verified without authoritative writer content." };
+    const expectedContent = task.input?.content;
+    if (expectedContent !== writerContent) return { ok: false, reason: "Delivery input content does not match the completed writer task output." };
+    const writerInput = writerTask.input ?? {};
+    const brief = writerInput.brief;
+    const research = writerInput.research;
+    const analysis = writerInput.analysis;
+    if (!brief || typeof brief !== "object" || !research || typeof research !== "object" || !analysis || typeof analysis !== "object") return { ok: false, reason: "Delivery cannot be independently verified without the writer's authoritative brief, research, and analysis lineage." };
+    const evidence = Array.isArray((research as Record<string, unknown>).evidence) ? (research as Record<string, unknown>).evidence : [];
+    const analysisPackage = analysis as Parameters<typeof evaluateDeliverable>[0]["analysis"];
+    const recomputedQuality = evaluateDeliverable({ brief: brief as Parameters<typeof evaluateDeliverable>[0]["brief"], content: writerContent, research: { evidence: evidence as Parameters<typeof evaluateDeliverable>[0]["research"]["evidence"] }, analysis: analysisPackage });
+    const recomputedReview = reviewAsCustomer({ brief: brief as Parameters<typeof reviewAsCustomer>[0]["brief"], content: writerContent, evidence: evidence as Parameters<typeof reviewAsCustomer>[0]["evidence"], analysis: analysisPackage });
+    const expectedGate = { ...recomputedQuality, passed: recomputedQuality.passed && recomputedReview.passed, blockers: [...recomputedQuality.blockers, ...recomputedReview.blockers.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))], warnings: [...recomputedQuality.warnings, ...recomputedReview.warnings.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))], revisionInstructions: [...new Set([...recomputedQuality.revisionInstructions, ...recomputedReview.revisionInstructions])], adversarialReview: recomputedReview };
     if (!authoritativeGate || typeof authoritativeGate !== "object") return { ok: false, reason: "Delivery cannot be verified without an authoritative core workflow quality gate." };
-    if (!qualityGate || typeof qualityGate !== "object") return { ok: false, reason: "Delivery cannot be verified without an explicit customer quality gate report." };
-    if (!sameJson(qualityGate, authoritativeGate)) return { ok: false, reason: "Delivery result quality gate does not match the authoritative workflow gate." };
-    const qualityReport = authoritativeGate as { passed?: unknown; blockers?: unknown; adversarialReview?: { passed?: unknown } };
+    if (!sameJson(authoritativeGate, expectedGate)) return { ok: false, reason: "Delivery quality gate does not match a fresh deterministic verification of the authoritative writer lineage." };
+    if (!qualityGate || typeof qualityGate !== "object" || !sameJson(qualityGate, expectedGate)) return { ok: false, reason: "Delivery result quality gate does not match the independently recomputed authoritative gate." };
+    const qualityReport = expectedGate as { passed?: unknown; blockers?: unknown; adversarialReview?: { passed?: unknown } };
     if (qualityReport.passed !== true) return { ok: false, reason: "Delivery cannot be verified without a passing customer quality gate." };
     if (!Array.isArray(qualityReport.blockers) || qualityReport.blockers.length > 0) return { ok: false, reason: "Delivery quality report contains blocking defects." };
     if (qualityReport.adversarialReview?.passed !== true) return { ok: false, reason: "Delivery cannot be verified without an explicit passing adversarial customer review." };
@@ -81,7 +107,6 @@ export function verifyTaskResult(task: AtlasTask): VerificationResult {
     const candidate = artifact as Record<string, unknown>;
     const projectName = task.input?.projectName;
     const deliverableType = task.input?.deliverableType;
-    const expectedContent = task.input?.content;
     if (typeof projectName !== "string" || !projectName.trim() || typeof deliverableType !== "string" || !deliverableType.trim()) return { ok: false, reason: "Delivery cannot be verified without authoritative project and deliverable metadata." };
     if (typeof expectedContent !== "string" || expectedContent.trim().length < 100) return { ok: false, reason: "Delivery cannot be verified without authoritative source content." };
     const expectedArtifact = createDeliveryArtifact(projectName, deliverableType, expectedContent, "verification");
