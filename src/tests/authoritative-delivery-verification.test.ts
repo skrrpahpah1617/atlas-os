@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDeliveryArtifact } from "../core/delivery";
+import { evaluateDeliverable } from "../core/quality-gate";
+import { reviewAsCustomer } from "../core/customer-review";
 import { verifyTaskResult } from "../core/verifier";
 import type { AtlasState, AtlasTask } from "../core/types";
 
@@ -16,6 +18,19 @@ const brief = {
 };
 const evidence = [{ source: "https://example.com", observation: "The source provides project evidence.", relevance: "project" }];
 const analysis = { summary: "Evidence-backed analysis", findings: ["Finding"], evidenceCount: 1, evidenceReferences: [1] };
+
+function buildGate() {
+  const quality = evaluateDeliverable({ brief, content, research: { evidence }, analysis });
+  const review = reviewAsCustomer({ brief, content, evidence, analysis });
+  return {
+    ...quality,
+    passed: quality.passed && review.passed,
+    blockers: [...quality.blockers, ...review.blockers.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))],
+    warnings: [...quality.warnings, ...review.warnings.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))],
+    revisionInstructions: [...new Set([...quality.revisionInstructions, ...review.revisionInstructions])],
+    adversarialReview: review,
+  };
+}
 
 function baseState(writerContent = content): AtlasState {
   const writer: AtlasTask = {
@@ -35,7 +50,7 @@ function baseState(writerContent = content): AtlasState {
 }
 
 function deliveryTask(overrides: Record<string, unknown> = {}): AtlasTask {
-  const qualityGate = { passed: true, blockers: [], warnings: [], checks: [], revisionInstructions: [], evaluatedAt: new Date(0).toISOString(), revisionAttempt: 0, adversarialReview: { passed: true, blockers: [], warnings: [], traceability: [], revisionInstructions: [], reviewedAt: new Date(0).toISOString(), revisionAttempt: 0 } };
+  const qualityGate = buildGate();
   return {
     id: "delivery-1",
     missionId: "mission-1",
@@ -54,8 +69,17 @@ function deliveryTask(overrides: Record<string, unknown> = {}): AtlasTask {
 }
 
 describe("authoritative delivery verification", () => {
+  it("accepts a gate recomputed from the completed writer lineage", () => {
+    const task = deliveryTask();
+    const result = verifyTaskResult(task, baseState());
+    expect(result.ok).toBe(true);
+  });
+
   it("rejects a forged passing quality gate even when the operator echoes it exactly", () => {
     const task = deliveryTask();
+    const forgedGate = { ...(task.input?.qualityGate as Record<string, unknown>), passed: true, blockers: [], warnings: [], checks: [], revisionInstructions: [], adversarialReview: { passed: true } };
+    task.input = { ...task.input, qualityGate: forgedGate };
+    task.result = { ...task.result, qualityGate: forgedGate };
     const result = verifyTaskResult(task, baseState());
     expect(result.ok).toBe(false);
     expect(result.reason).toContain("fresh deterministic verification");
