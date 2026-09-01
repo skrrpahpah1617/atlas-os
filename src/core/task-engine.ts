@@ -99,12 +99,20 @@ export class TaskEngine {
       const controller = new AbortController();
       const executionTask = structuredClone(task);
       executionStartedAt = Date.now();
+      const remainingBudget = {
+        modelCalls: Math.max(0, budgetDecision.budget.maxModelCalls - budgetDecision.usage.modelCalls),
+        toolCalls: Math.max(0, budgetDecision.budget.maxToolCalls - budgetDecision.usage.toolCalls),
+        externalRequests: Math.max(0, budgetDecision.budget.maxExternalRequests - budgetDecision.usage.externalRequests),
+        runtimeMs: Math.max(0, budgetDecision.budget.maxRuntimeMs - budgetDecision.usage.runtimeMs),
+        estimatedCostUsd: Math.max(0, budgetDecision.budget.maxEstimatedCostUsd - budgetDecision.usage.estimatedCostUsd),
+      };
+      const remainingRuntimeMs = Math.min(this.taskTimeoutMs, remainingBudget.runtimeMs);
       const observed = await runWithResourceContext(async () => {
-        await this.withTimeout(agent.run(executionTask, controller.signal), this.taskTimeoutMs, `Agent ${agentId} timed out after ${this.taskTimeoutMs}ms`, () => controller.abort());
+        await this.withTimeout(agent.run(executionTask, controller.signal), remainingRuntimeMs, `Agent ${agentId} timed out after ${remainingRuntimeMs}ms`, () => controller.abort());
         return getObservedResourceUsage();
-      });
-      const executionRuntimeMs = Math.max(0, Date.now() - executionStartedAt);
+      }, remainingBudget);
 
+      const executionRuntimeMs = Math.max(0, Date.now() - executionStartedAt);
       if (task.leaseToken && executionTask.leaseToken !== task.leaseToken) {
         throw new Error(`Task execution result fencing token mismatch: ${task.id}`);
       }
