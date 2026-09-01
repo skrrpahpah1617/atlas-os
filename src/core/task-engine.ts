@@ -106,7 +106,7 @@ export class TaskEngine {
         runtimeMs: Math.max(0, budgetDecision.budget.maxRuntimeMs - budgetDecision.usage.runtimeMs),
         estimatedCostUsd: Math.max(0, budgetDecision.budget.maxEstimatedCostUsd - budgetDecision.usage.estimatedCostUsd),
       };
-      const remainingRuntimeMs = Math.min(this.taskTimeoutMs, remainingBudget.runtimeMs || this.taskTimeoutMs);
+      const remainingRuntimeMs = Math.min(this.taskTimeoutMs, remainingBudget.runtimeMs);
       const observed = await runWithResourceContext(async () => {
         await this.withTimeout(agent.run(executionTask, controller.signal), remainingRuntimeMs, `Agent ${agentId} timed out after ${remainingRuntimeMs}ms`, () => controller.abort());
         return getObservedResourceUsage();
