@@ -2,12 +2,33 @@ import assert from "node:assert/strict";
 import { LlmClient } from "../tools/llm/client";
 import { writerAgent } from "../agents/writer";
 import { createDeliveryArtifact } from "../core/delivery";
+import { evaluateDeliverable } from "../core/quality-gate";
+import { reviewAsCustomer } from "../core/customer-review";
 import { verifyTaskResult } from "../core/verifier";
-import type { AtlasTask } from "../core/types";
+import type { AtlasProjectBrief } from "../core/brief";
+import type { AnalysisPackage, EvidenceItem } from "../core/analysis";
+import type { AtlasState, AtlasTask } from "../core/types";
 
 function task(overrides: Partial<AtlasTask> = {}): AtlasTask {
   const now = new Date().toISOString();
   return { id: crypto.randomUUID(), title: "Draft client deliverable", description: "Write a research-backed deliverable.", kind: "content-generation", priority: "medium", status: "pending", createdAt: now, updatedAt: now, ...overrides };
+}
+
+const deliveryBrief: AtlasProjectBrief = { projectName: "Acme Market Report", objective: "Produce a useful customer report", deliverableType: "market report", audience: "professional decision maker", requirements: [], constraints: [], successCriteria: [], referenceUrls: [] };
+const deliveryContent = "A sufficiently substantial client deliverable that is long enough to satisfy the delivery verifier while remaining specific, professional, and useful for the requested business decision. ".repeat(2);
+const deliveryEvidence: EvidenceItem[] = [{ source: "https://example.com", observation: "The source provides verified findings for the requested business decision.", relevance: "project" }];
+const deliveryAnalysis: AnalysisPackage = { summary: "Verified analysis", findings: ["The source provides verified findings for the requested business decision."], evidenceReferences: [1], evidenceCount: 1 };
+
+function authoritativeDeliveryGate() {
+  const quality = evaluateDeliverable({ brief: deliveryBrief, content: deliveryContent, research: { evidence: deliveryEvidence }, analysis: deliveryAnalysis });
+  const review = reviewAsCustomer({ brief: deliveryBrief, content: deliveryContent, evidence: deliveryEvidence, analysis: deliveryAnalysis });
+  return { ...quality, passed: quality.passed && review.passed, blockers: [...quality.blockers, ...review.blockers.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))], warnings: [...quality.warnings, ...review.warnings.map((item) => ({ severity: item.severity, category: `customer-review:${item.category}`, message: item.message }))], revisionInstructions: [...new Set([...quality.revisionInstructions, ...review.revisionInstructions])], adversarialReview: review };
+}
+
+function authoritativeDeliveryState(): AtlasState {
+  const now = new Date().toISOString();
+  const writer: AtlasTask = { id: "writer-1", missionId: "mission-1", title: "Produce client deliverable", description: "Authoritative writer output", kind: "content-generation", assignedAgent: "writer", priority: "high", status: "completed", input: { brief: deliveryBrief, research: { evidence: deliveryEvidence }, analysis: deliveryAnalysis }, result: { agent: "writer", status: "completed", summary: "Writer completed the deliverable", content: deliveryContent, analysisProvided: true }, createdAt: now, updatedAt: now };
+  return { status: "idle", tasks: [writer], events: [] };
 }
 
 async function runOutcomeTests(): Promise<void> {
@@ -62,27 +83,27 @@ async function runOutcomeTests(): Promise<void> {
   analysisTask.result = { status: "completed", summary: "forged", analysis: { summary: "A finding", findings: ["A finding"], evidenceReferences: [1], evidenceCount: 1 }, evidenceCount: 1, evidenceReferences: [1], successCriteriaMet: ["analysis verified"] };
   assert.equal(verifyTaskResult(analysisTask).ok, false, "analysis must not be able to under-report authoritative upstream evidence");
 
-  const authoritativeGate = { passed: true, blockers: [], warnings: [], checks: [], revisionInstructions: [], evaluatedAt: "2026-08-28T00:00:00.000Z", revisionAttempt: 0, adversarialReview: { passed: true, blockers: [], warnings: [], traceability: [], revisionInstructions: [], reviewedAt: "2026-08-28T00:00:00.000Z", revisionAttempt: 0 } };
-  const content = "A sufficiently substantial client deliverable that is long enough to satisfy the delivery verifier while remaining specific, professional, and useful for the requested business decision.\n".repeat(2);
-  const deliveryInput = { projectName: "Acme Market Report", deliverableType: "market report", content, qualityGate: authoritativeGate };
-  const expectedArtifact = createDeliveryArtifact(deliveryInput.projectName, deliveryInput.deliverableType, content, "verification");
-  const deliveryTask = task({ kind: "delivery", input: deliveryInput, result: {
+  const authoritativeGate = authoritativeDeliveryGate();
+  const expectedArtifact = createDeliveryArtifact(deliveryBrief.projectName, deliveryBrief.deliverableType, deliveryContent, "verification");
+  const deliveryInput = { projectName: deliveryBrief.projectName, deliverableType: deliveryBrief.deliverableType, content: deliveryContent, qualityGate: authoritativeGate };
+  const deliveryTask = task({ kind: "delivery", dependsOnTaskIds: ["writer-1"], input: deliveryInput, result: {
     status: "completed", summary: "valid delivery", qualityGate: authoritativeGate,
     artifact: { ...expectedArtifact },
   } });
-  assert.equal(verifyTaskResult(deliveryTask).ok, true, "delivery with unchanged authoritative gate and correctly packaged content may verify");
+  const deliveryState = authoritativeDeliveryState();
+  assert.equal(verifyTaskResult(deliveryTask, deliveryState).ok, true, "delivery with unchanged authoritative gate and correctly packaged content may verify");
 
-  const forgedGate = task({ kind: "delivery", input: deliveryInput, result: {
+  const forgedGate = task({ kind: "delivery", dependsOnTaskIds: ["writer-1"], input: deliveryInput, result: {
     status: "completed", summary: "forged gate", qualityGate: { ...authoritativeGate, passed: true, blockers: [{ severity: "high", category: "forged", message: "fabricated blocker" }] },
     artifact: { ...expectedArtifact },
   } });
-  assert.equal(verifyTaskResult(forgedGate).ok, false, "delivery must reject a result quality gate that differs from the authoritative workflow gate");
+  assert.equal(verifyTaskResult(forgedGate, deliveryState).ok, false, "delivery must reject a result quality gate that differs from the independently recomputed authoritative gate");
 
-  const forgedContent = task({ kind: "delivery", input: deliveryInput, result: {
+  const forgedContent = task({ kind: "delivery", dependsOnTaskIds: ["writer-1"], input: deliveryInput, result: {
     status: "completed", summary: "forged content", qualityGate: authoritativeGate,
     artifact: { ...expectedArtifact, content: `${expectedArtifact.content} unsupported addition`, byteLength: Buffer.byteLength(`${expectedArtifact.content} unsupported addition`, "utf8") },
   } });
-  assert.equal(verifyTaskResult(forgedContent).ok, false, "delivery must reject artifact content that differs from the authoritative packaged deliverable");
+  assert.equal(verifyTaskResult(forgedContent, deliveryState).ok, false, "delivery must reject artifact content that differs from the authoritative packaged deliverable");
 
   console.log("Outcome pipeline tests passed.");
 }

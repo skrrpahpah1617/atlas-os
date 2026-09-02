@@ -22,7 +22,7 @@ async function executeCreatedTask(atlas: AtlasCore, task: AtlasTask): Promise<At
   const completed = atlas.getState().tasks.find((item) => item.id === task.id);
   if (!completed) throw new Error(`Outcome task disappeared during execution: ${task.id}`);
   if (completed.status !== "completed") throw new Error(`Outcome task did not complete: ${task.id}`);
-  const verification = verifyTaskResult(completed);
+  const verification = verifyTaskResult(completed, atlas.getState());
   if (!verification.ok) throw new Error(`Outcome task verification failed: ${verification.reason}`);
   return completed;
 }
@@ -110,7 +110,7 @@ export async function runBriefOutcomeWorkflow(input: unknown, atlas: AtlasCore =
     const deliverable = completedWriter.result?.content;
     if (typeof deliverable !== "string" || deliverable.trim().length < 100) throw new Error("Writer stage did not produce a usable deliverable");
 
-    const deliveryTask = atlas.createTask(`Package deliverable: ${brief.projectName}`, "Create a delivery-ready artifact only after customer quality verification and adversarial customer review.", "high", { missionId: mission.id, kind: "delivery", assignedAgent: "operator", input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable, qualityGate: quality, successCriteria: brief.successCriteria }, maxAttempts: 1 });
+    const deliveryTask = atlas.createTask(`Package deliverable: ${brief.projectName}`, "Create a delivery-ready artifact only after customer quality verification and adversarial customer review.", "high", { missionId: mission.id, kind: "delivery", assignedAgent: "operator", input: { projectName: brief.projectName, deliverableType: brief.deliverableType, content: deliverable, qualityGate: quality, successCriteria: brief.successCriteria }, maxAttempts: 1, dependsOnTaskIds: [completedWriter.id] });
     const completedDelivery = await executeCreatedTask(atlas, deliveryTask);
     const artifact = completedDelivery.result?.artifact;
     if (!artifact || typeof artifact !== "object") throw new Error("Delivery stage did not produce an artifact");
